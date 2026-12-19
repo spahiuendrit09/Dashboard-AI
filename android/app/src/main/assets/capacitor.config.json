@@ -1,0 +1,14 @@
+{
+	"appId": "com.dashboardai.app",
+	"appName": "Dashboard AI",
+	"webDir": "dist",
+	"backgroundColor": "#07060f",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": true
+	},
+	"android": {
+		"backgroundColor": "#07060f",
+		"allowMixedContent": true
+	}
+}

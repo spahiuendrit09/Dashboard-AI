@@ -1,0 +1,109 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release-Version (z. B. v1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Ensure Capacitor Android project exists
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew
+
+      - name: Build Android APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Dashboard-AI.apk
+          ls -lh Dashboard-AI.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dashboard-AI-APK
+          path: Dashboard-AI.apk
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          else
+            TAG="v1.0.${{ github.run_number }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Dashboard AI ${{ steps.meta.outputs.tag }}"
+          body: |
+            ## Dashboard AI – Android APK (${{ steps.meta.outputs.tag }})
+
+            Lade `Dashboard-AI.apk` herunter und installiere sie auf deinem Android-Gerät.
+            (Falls nötig: „Aus unbekannten Quellen installieren“ erlauben.)
+
+            Alle Bereiche sind enthalten:
+            - **Home** (Dashboard, KPIs, Live-Widgets, Fortschritt, Watchlist, angepinnte Notizen)
+            - **Märkte** (Portfolio, Analyse & Stresstest, Watchlist, Trade-Journal, Finnhub Live-Kurse)
+            - **Tools** (Sparplan-Rechner, Risiko & CRV, Prozentrechner, Fokus-Timer)
+            - **Schule** (Hausaufgaben, Noten & Notenrechner, Lernkarten, Börsen-Lexikon)
+            - **Library** (Aufgaben, Notizen, Backup Export/Import)
+            - **Search & Befehlspalette**
+            - **KI-Agent** (Multi-Provider: Gemini, OpenAI, Claude, Groq, OpenRouter, Lokal; Live-Widgets, UI-Highlighting, Theme & Custom-CSS Studio)
+          files: Dashboard-AI.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

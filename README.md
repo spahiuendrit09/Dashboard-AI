@@ -1,11 +1,29 @@
-<div align="center">
+# Dashboard AI
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Persönliches KI-Dashboard für **Portfolio & Märkte**, **Tools**, **Schule**, **Library (Aufgaben & Notizen)** und **Search** — mit integriertem **KI-Agenten** (UI-Highlighting, Live-Widgets, Theme/CSS-Studio, Multi-Provider-API).
 
-  <h1>Built with AI Studio</h2>
+## Android APK (GitHub Release)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+Dieses Repository enthält eine vollständige **Capacitor Android-Konfiguration** (`capacitor.config.ts`) und einen **GitHub Actions Workflow** (`.github/workflows/android-apk-release.yml`).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+Sobald der Code in dein GitHub-Repository **`Dashboard AI`** gepusht wird:
+1. GitHub Actions baut die Web-App (`npm run build`).
+2. Capacitor erstellt/synchronisiert das Android-Projekt (`android/`).
+3. Gradle baut die Datei **`Dashboard-AI.apk`**.
+4. Die APK wird automatisch als **GitHub Release** unter **Releases** veröffentlicht (`Dashboard-AI.apk` zum direkten Download).
 
-</div>
+Du kannst den Build jederzeit auch manuell unter **Actions → Build & Release Android APK → Run workflow** starten.
+
+## Lokale Entwicklung
+
+```bash
+npm install
+npm run dev
+```
+
+## APK lokal synchronisieren
+
+```bash
+npm run cap:sync
+npm run cap:android
+```

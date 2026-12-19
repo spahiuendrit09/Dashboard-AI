@@ -1,0 +1,6 @@
+{
+  "name": "Dashboard AI",
+  "description": "Persönliches KI-Dashboard für Portfolio, Märkte, Tools, Schule, Aufgaben, Notizen und eigene Live-Widgets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
