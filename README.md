@@ -1,31 +1,25 @@
 # Dashboard AI
 
-Persönliches KI-Dashboard für **Portfolio & Märkte**, **Tools**, **Schule**, **Library (Aufgaben & Notizen)** und **Search** — mit integriertem **KI-Agenten** (UI-Highlighting, Live-Widgets, Theme/CSS-Studio, Multi-Provider-API).
+Schnelles All-in-One **Lern-, Fokus- und Wissens-Dashboard** (Web-App & Android-APK via Capacitor), optimiert für flüssige 60 fps auf Android-Geräten.
 
-Aktuelle Version: **v1.1.0** (Habits & Streaks, Prüfungs-Countdown mit Lernplan, Rebalancing-Vorschlag, Watchlist→Portfolio, Sparziel-Tracker, driftfreier Fokus-Timer mit Signalton, erweiterte Filter/Suche & Bugfixes).
+Aktuelle Version: **v1.2.0**
+
+## Kernbereiche
+- **Home**: Heutige Fokus-Zeit, HTL-Prüfungen & Abgaben mit Countdown/Fortschritt, schnelle To-Dos & tägliche Habits mit Streak.
+- **Schule & Wissen**: Active Recall Karteikarten mit 4-stufigem Spaced Repetition (`Nochmal`, `Schwer`, `Gut`, `Leicht`), durchsuchbare & getaggte Lern-Notizen nach Fach, Prüfungs-Countdown mit Fortschritt, Abgaben & Notenrechner.
+- **Fokus**: Ablenkungsfreier Pomodoro-Timer (25/5, 50/10, Custom) mit isoliertem Tick-Store (keine App-Re-Renders pro Sekunde), Signalton & aktiven Session-Zielen.
+- **KI-Assistent**: Erklärungen, Karteikarten aus Notizen (1-Klick-Import), interaktive Quiz-Fragen & Lernpläne (Multi-Provider: Gemini, OpenAI, Claude, Groq, OpenRouter, Lokal).
+- **Musik**: Offline Web-Audio Fokus-Sounds (`Regen`, `Lo-Fi Pad`, `Brown Noise`, `White Noise`) + globaler Mini-Player + Lazy-Loaded Embeds für Spotify, Apple Music, YouTube & YouTube Music.
+- **Einstellungen & Extras**: KI-API-Keys, Depot/Watchlist & Börsen-Lexikon, JSON-Backup (Export/Import/Kopieren) und Akzentfarben.
 
 ## Android APK (GitHub Release)
 
-Dieses Repository enthält eine vollständige **Capacitor Android-Konfiguration** (`capacitor.config.ts`) und einen **GitHub Actions Workflow** (`.github/workflows/android-apk-release.yml`).
+Sobald der Code in dein GitHub-Repository **`Dashboard-AI`** gepusht wird, baut GitHub Actions automatisch **`Dashboard-AI.apk`** und veröffentlicht das Release (`.github/workflows/android-apk-release.yml`).
 
-Sobald der Code in dein GitHub-Repository **`Dashboard AI`** gepusht wird:
-1. GitHub Actions baut die Web-App (`npm run build`).
-2. Capacitor erstellt/synchronisiert das Android-Projekt (`android/`).
-3. Gradle baut die Datei **`Dashboard-AI.apk`**.
-4. Die APK wird automatisch als **GitHub Release** unter **Releases** veröffentlicht (`Dashboard-AI.apk` zum direkten Download).
-
-Du kannst den Build jederzeit auch manuell unter **Actions → Build & Release Android APK → Run workflow** starten.
-
-## Lokale Entwicklung
+## Lokale Entwicklung & Sync
 
 ```bash
 npm install
 npm run dev
-```
-
-## APK lokal synchronisieren
-
-```bash
 npm run cap:sync
-npm run cap:android
 ```

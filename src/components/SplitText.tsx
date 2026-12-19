@@ -1,46 +1,30 @@
-import { useEffect, useState } from 'react'
+import { memo, useMemo } from 'react'
 
 interface SplitTextProps {
   text: string
   className?: string
   delay?: number
+  duration?: number
+  ease?: string
+  splitType?: 'chars' | 'words' | 'lines'
+  from?: { opacity?: number; y?: number }
+  to?: { opacity?: number; y?: number }
+  textAlign?: 'left' | 'center' | 'right'
+  tag?: 'h1' | 'h2' | 'h3' | 'p' | 'span'
 }
 
-export default function SplitText({ text, className = '', delay = 22 }: SplitTextProps) {
-  const [shown, setShown] = useState(false)
-
-  useEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (prefersReduced) {
-      setShown(true)
-      return
-    }
-    setShown(false)
-    const id = requestAnimationFrame(() => {
-      requestAnimationFrame(() => setShown(true))
-    })
-    return () => cancelAnimationFrame(id)
-  }, [text])
-
+const SplitText = memo(function SplitText({
+  text,
+  className = '',
+  textAlign = 'left',
+  tag: Tag = 'span',
+}: SplitTextProps) {
+  const style = useMemo(() => ({ textAlign }), [textAlign])
   return (
-    <span className={className} aria-label={text}>
-      {Array.from(text).map((char, i) => (
-        <span
-          key={`${text}-${i}`}
-          aria-hidden="true"
-          style={{
-            display: 'inline-block',
-            opacity: shown ? 1 : 0,
-            transform: shown ? 'translateY(0)' : 'translateY(0.32em)',
-            transition: `opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1) ${i * delay}ms, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1) ${i * delay}ms`,
-            whiteSpace: char === ' ' ? 'pre' : undefined,
-          }}
-        >
-          {char}
-        </span>
-      ))}
-    </span>
+    <Tag className={className} style={style}>
+      {text}
+    </Tag>
   )
-}
+})
+
+export default SplitText

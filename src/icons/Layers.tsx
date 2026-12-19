@@ -10,16 +10,16 @@ export function LayersIcon({ size = 20, active = false, color = 'currentColor' }
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={active ? color : 'none'}
       stroke={color}
-      strokeWidth={active ? 1.9 : 1.6}
+      strokeWidth={active ? 1.7 : 1.9}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <polygon points="12 3 2 8.5 12 14 22 8.5 12 3" fill={active ? color : 'none'} fillOpacity={active ? 0.24 : 0} />
-      <path d="m2 13.5 10 5.5 10-5.5" />
-      <path d="m2 18 10 5 10-5" />
+      <path d="M12 3l9 4.5-9 4.5-9-4.5z" />
+      <path d="M3 12l9 4.5 9-4.5" fill="none" />
+      <path d="M3 16.5l9 4.5 9-4.5" fill="none" />
     </svg>
   )
 }

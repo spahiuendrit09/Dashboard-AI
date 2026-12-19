@@ -98,13 +98,12 @@ jobs:
             (Falls nötig: „Aus unbekannten Quellen installieren“ erlauben.)
 
             ### Neu in ${{ steps.meta.outputs.tag }}
-            - **Habits & Streak-Tracker** auf der Startseite (inkl. Tages-Streak und KI-Steuerung)
-            - **Schule – Prüfungen** mit Countdown, Nächste-Prüfung-Hinweis auf Home und 1-Klick-**Lernplan** über den KI-Agenten
-            - **Märkte** mit Gleichgewichts-**Rebalancing-Vorschlag**, Watchlist-Abstand zum Zielkurs und 1-Klick-Übernahme ins Portfolio
-            - **Tools** mit **Sparziel-Tracker** (Fortschritt & Zeitabschätzung), driftfreiem **Fokus-Timer** (Pause-Preset, Signalton & Tagesminuten)
-            - **Library & Suche**: erweiterte Aufgabenfilter, Notiz/Backup kopieren, globale Suche über Prüfungen, Hausaufgaben, Karten, Journal, Habits & Lexikon
-            - **KI-Agent**: aktualisierte Standardmodelle (Gemini 2.5 Flash / Claude 3.5 Haiku), neue Tools für Prüfungen & Habits sowie Kopier-Button für Antworten
-            - **Bugfixes**: DST-sichere Datumsberechnung, eindeutige Keys im P/L-Chart, Long/Short- & Hebel-Prüfung im Risiko-Rechner, vollständiger Backup-Import, sauberer Highlight-Reset beim Tab-Wechsel, Android-Safe-Area & WebView-Export-Fixes
+            - **Originales Liquid-Glass-Design (`glisse`) wiederhergestellt**: Echte gleitende `TabBar`-Linsen-Animation, `Buddy`-KI-Orb, `Silk`-Hintergrund, `SegmentedControl`, `Sheet`, `Modal`, AI-Studio & Highlight-Overlay
+            - **Flüssige Android-Performance**: Mobile-Standard `Leicht` (statischer Verlauf + klares `glisse`-Glas), gedrosseltes `localStorage`-Speichern (debounced) & Code-Splitting für den Musik-Tab
+            - **Isolierter Fokus-Timer (Pomodoro)**: Eigener externer Store (`useSyncExternalStore`) — nur die Uhranzeige tickt, inklusive Presets (`25/5`, `50/10`, `15/3`, custom), Hinweis-Ton & aktiven Session-Zielen
+            - **Musik & Mini-Player**: Offline Web-Audio Fokus-Sounds (`Regen`, `Lo-Fi Pad`, `Brown Noise`, `White Noise`), schwebender Mini-Player über der `TabBar` & Lazy-Loaded Playlist-Embeds (Spotify, Apple Music, YouTube, YouTube Music)
+            - **Schule & Home erweitert**: Prüfungs-Countdown mit Lernfortschritt-Slider & KI-Lernplan-Button, 4-stufiges Spaced Repetition (`Nochmal`, `Schwer`, `Gut`, `Leicht`) sowie Habits & Streaks auf der Startseite
+            - **Mobile- & Bugfixes**: Behobene Überläufe in Formularen, Einstellungen & `TabBar` auf schmalen Android-Displays (z. B. Galaxy A36), `SplitText`-HTML-Fix (kein verschachteltes `<h1>`) & DST-sichere Datumsberechnung
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

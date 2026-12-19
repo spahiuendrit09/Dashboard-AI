@@ -1609,8 +1609,9 @@ textarea.field { background: rgba(255, 255, 255, 0.06); }
   --lg-glass-dispersion: var(--card-dispersion);
   --lg-blur: var(--card-frost);
 }
-
-/* Android / Mobile APK Safe-Area (ändert nichts am Desktop-Web-Design) */
+/* =====================================================
+   Android Safe-Area, Mobile Overflow & Glisse TabBar Lens Fit
+   ===================================================== */
 .ai-orb {
   top: max(12px, env(safe-area-inset-top));
   right: max(14px, env(safe-area-inset-right));
@@ -1619,30 +1620,263 @@ textarea.field { background: rgba(255, 255, 255, 0.06); }
   top: max(16px, calc(env(safe-area-inset-top) + 4px));
   right: max(86px, calc(env(safe-area-inset-right) + 72px));
 }
+.main-stage {
+  padding-top: max(56px, calc(env(safe-area-inset-top) + 48px));
+  padding-bottom: max(162px, calc(env(safe-area-inset-bottom) + 142px));
+}
+.glass-panel {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+.fin-form > *,
+.fin-form.watch > *,
+.task-form-row > *,
+.labeled > *,
+.editor-form > *,
+.sheet-body > *,
+.slider-field > *,
+.focus-slider > *,
+.quick-form > *,
+.command-bar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.lg-input,
+.lg-slider {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.sheet-body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+.lib-top > .lg-segmented,
+.focus-phase-wrap .lg-segmented,
+.scroll-seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lib-top > .lg-segmented::-webkit-scrollbar,
+.focus-phase-wrap .lg-segmented::-webkit-scrollbar,
+.scroll-seg::-webkit-scrollbar {
+  display: none;
+}
+
+/* Glisse TabBar: passt exakt auf schmale Android-Displays (Galaxy A36),
+   sodass die echte Liquid-Glass-Linse sauber über alle 6 Tabs gleitet. */
+.tabbar-dock {
+  max-width: calc(100vw - 12px);
+}
 @media (max-width: 760px) {
   .main-stage {
-    padding-top: max(82px, calc(env(safe-area-inset-top) + 72px));
-    padding-bottom: max(140px, calc(env(safe-area-inset-bottom) + 120px));
+    padding: max(80px, calc(env(safe-area-inset-top) + 68px)) 12px max(162px, calc(env(safe-area-inset-bottom) + 142px));
+  }
+  .glass-panel {
+    padding: 18px 14px;
+    border-radius: 24px;
   }
   .ai-panel,
   .ai-panel.is-expanded {
-    top: max(78px, calc(env(safe-area-inset-top) + 68px));
-    bottom: max(104px, calc(env(safe-area-inset-bottom) + 92px));
+    top: max(78px, calc(env(safe-area-inset-top) + 66px));
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: max(108px, calc(env(safe-area-inset-bottom) + 92px));
   }
-  .tabbar-dock {
-    max-width: calc(100vw - 16px);
-    overflow-x: auto;
-    scrollbar-width: none;
+  .quick-form {
+    flex-wrap: wrap;
   }
-  .tabbar-dock::-webkit-scrollbar {
-    display: none;
+  .quick-form .lg-input {
+    flex: 1 1 180px;
   }
-  .lib-top .seg {
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .tabbar-dock .lg-tab-bar {
+    --lg-tab-width: clamp(50px, calc((100vw - 26px) / 6), 76px);
+    --lg-tab-inset: 3px;
+    --lg-lens-grow-x: 16px;
+    --lg-lens-grow-y: 12px;
   }
-  .lib-top .seg::-webkit-scrollbar {
-    display: none;
+  .tabbar-dock .lg-tab,
+  .tabbar-dock .lg-tab-copy {
+    font-size: 11px;
+    letter-spacing: -0.01em;
   }
+  .tabbar-dock .lg-tab-icon,
+  .tabbar-dock .tab-icon-box {
+    width: 18px;
+    height: 18px;
+  }
+  .toast {
+    bottom: max(116px, calc(env(safe-area-inset-bottom) + 100px));
+    max-width: calc(100vw - 24px);
+  }
+}
+
+/* ---------- Mini-Player (über dem TabBar-Dock) ---------- */
+.mini-player {
+  position: fixed;
+  left: 50%;
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 78px));
+  z-index: 15;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  max-width: calc(100vw - 24px);
+  background: rgba(18, 14, 36, 0.88);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow);
+}
+.mini-player-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mini-player-meta span {
+  display: grid;
+  line-height: 1.15;
+}
+.mini-player-meta strong {
+  font-size: 0.82rem;
+}
+.mini-player-meta small {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+.mini-player-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------- Musik & Fokus-Sounds ---------- */
+.music-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .music-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.music-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.music-card.is-playing {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.music-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.music-card-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.music-card-meta strong {
+  font-size: 0.94rem;
+}
+.music-card-meta span {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.playlist-item {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+}
+.playlist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.playlist-embed {
+  width: 100%;
+  min-height: 152px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- Prüfungen, Habits & SRS-Rating ---------- */
+.exam-row {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+}
+.exam-row:hover {
+  border-color: var(--glass-border);
+}
+.exam-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.exam-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.srs-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.habit-streak {
+  flex: none;
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--mid);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+}
+.next-exam-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--glass-border);
+  font-size: 0.86rem;
 }
