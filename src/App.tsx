@@ -5570,6 +5570,9 @@ function App() {
             </div>
             <Toggle checked={toolsEnabled} label="KI-Tools aktivieren" onChange={(v) => setSettings((st) => ({ ...st, aiToolsEnabled: v }))} />
           </div>
+          <p className="hint nomargin">
+            <strong>Datenschutz:</strong> Alle deine Aufgaben, Notizen, Prüfungen, Depotdaten, API-Keys und MP3-Dateien bleiben zu 100 % lokal auf deinem eigenen Gerät — kein anderer Nutzer kann deine Daten sehen.
+          </p>
           <p className="hint nomargin">Kürzel: Strg/⌘ K Befehle · Strg/⌘ J KI-Agent · / Suche</p>
         </div>
       </Sheet>

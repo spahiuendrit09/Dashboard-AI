@@ -71,6 +71,12 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
+      - name: Auto-increment Android versionCode
+        run: |
+          AUTO_CODE=$(( 10 + ${GITHUB_RUN_NUMBER:-0} ))
+          sed -i -E "s/versionCode [0-9]+/versionCode ${AUTO_CODE}/" android/app/build.gradle
+          grep "versionCode" android/app/build.gradle
+
       - name: Build Android APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
@@ -88,35 +94,47 @@ jobs:
 
       - name: Determine release tag
         id: meta
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          GH_REF: ${{ github.ref }}
         run: |
           PKG_VER=$(node -p "require('./package.json').version")
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-          elif [ -n "${{ github.event.inputs.version }}" ]; then
-            TAG="${{ github.event.inputs.version }}"
+          if [[ "$GH_REF" == refs/tags/* ]]; then
+            TAG="${GH_REF#refs/tags/}"
+          elif [ -n "$INPUT_VERSION" ]; then
+            TAG="$INPUT_VERSION"
           else
-            TAG="v${PKG_VER}"
+            git fetch --tags --quiet || true
+            if git rev-parse "v${PKG_VER}" >/dev/null 2>&1; then
+              BASE_PREFIX=$(echo "$PKG_VER" | awk -F. '{print $1"."$2}')
+              MAX_PATCH=$(git tag -l "v${BASE_PREFIX}.*" | sed -E "s/^v${BASE_PREFIX}\.([0-9]+)$/\1/" | grep -E '^[0-9]+$' | sort -n | tail -n1)
+              NEXT_PATCH=$(( ${MAX_PATCH:-0} + 1 ))
+              TAG="v${BASE_PREFIX}.${NEXT_PATCH}"
+            else
+              TAG="v${PKG_VER}"
+            fi
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release-Tag: $TAG"
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: "Dashboard AI ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
           body: |
             ## Dashboard AI – Android APK (${{ steps.meta.outputs.tag }})
 
-            Lade `Dashboard-AI.apk` herunter und installiere sie auf deinem Android-Gerät.
-            (Falls nötig: „Aus unbekannten Quellen installieren“ erlauben.)
+            Lade `Dashboard-AI.apk` herunter und installiere bzw. aktualisiere sie auf deinem Android-Gerät (oder automatisch über Obtainium).
 
-            ### Neu in ${{ steps.meta.outputs.tag }}
-            - **Originales Liquid-Glass-Design (`glisse`) wiederhergestellt**: Echte gleitende `TabBar`-Linsen-Animation, `Buddy`-KI-Orb, `Silk`-Hintergrund, `SegmentedControl`, `Sheet`, `Modal`, AI-Studio & Highlight-Overlay
-            - **Flüssige Android-Performance**: Mobile-Standard `Leicht` (statischer Verlauf + klares `glisse`-Glas), gedrosseltes `localStorage`-Speichern (debounced) & Code-Splitting für den Musik-Tab
-            - **Isolierter Fokus-Timer (Pomodoro)**: Eigener externer Store (`useSyncExternalStore`) — nur die Uhranzeige tickt, inklusive Presets (`25/5`, `50/10`, `15/3`, custom), Hinweis-Ton & aktiven Session-Zielen
-            - **Musik & Mini-Player**: Offline Web-Audio Fokus-Sounds (`Regen`, `Lo-Fi Pad`, `Brown Noise`, `White Noise`), schwebender Mini-Player über der `TabBar` & Lazy-Loaded Playlist-Embeds (Spotify, Apple Music, YouTube, YouTube Music)
-            - **Schule & Home erweitert**: Prüfungs-Countdown mit Lernfortschritt-Slider & KI-Lernplan-Button, 4-stufiges Spaced Repetition (`Nochmal`, `Schwer`, `Gut`, `Leicht`) sowie Habits & Streaks auf der Startseite
-            - **Mobile- & Bugfixes**: Behobene Überläufe in Formularen, Einstellungen & `TabBar` auf schmalen Android-Displays (z. B. Galaxy A36), `SplitText`-HTML-Fix (kein verschachteltes `<h1>`) & DST-sichere Datumsberechnung
+            ### Highlights
+            - **Originales `glisse`-Liquid-Glass-Design**: Echte gleitende `TabBar`-Linsen-Animation, `Buddy`-KI-Orb, `Silk`-Hintergrund, AI-Studio & Highlight-Overlay
+            - **Flüssigere Android-Performance**: Gestapelte `backdrop-filter`-Blurs auf Karten im `Leicht`-Modus entfernt & unnötige Endlos-Animationen pausiert
+            - **Lokaler MP3-Player & Musik-Ordner**: Eigene MP3s per **„MP3s wählen“** oder **„Ordner importieren“** hinzufügen, Ordner anlegen/umbenennen/löschen, Shuffle, Repeat, Zeitregler & erweiterter Mini-Player mit Fortschrittsbalken
+            - **Offline Fokus-Sounds & Playlists**: Regen, Lo-Fi Pad, Brown/White Noise + Lazy-Loaded Embeds (Spotify, Apple Music, YouTube, YouTube Music)
+            - **Isolierter Fokus-Timer, Schule & Habits**: Pomodoro mit Session-Zielen, Prüfungs-Countdown mit KI-Lernplan, 4-stufiges Spaced Repetition sowie Habits & Streaks
+            - **100 % Privat pro Gerät**: Alle Aufgaben, Notizen, Prüfungen, Depotdaten, API-Keys und MP3-Dateien bleiben ausschließlich lokal auf deinem Gerät (`localStorage` + `IndexedDB`)
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

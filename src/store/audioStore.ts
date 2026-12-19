@@ -1,11 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import type { FocusSoundId } from '../types'
+import { getTrackBlob, type LocalTrackMeta } from '../utils/musicDb'
 
 export interface SoundMeta {
   id: FocusSoundId
   label: string
   subtitle: string
 }
+
+export type RepeatMode = 'off' | 'all' | 'one'
 
 export const FOCUS_SOUNDS: SoundMeta[] = [
   { id: 'rain', label: 'Regen', subtitle: 'Weiches Rauschen mit leichtem Tiefpass' },
@@ -19,10 +22,25 @@ interface AudioState {
   activeSound: FocusSoundId | null
   masterVolume: number
   levels: Record<FocusSoundId, number>
+  // Local MP3 player state
+  currentTrack: LocalTrackMeta | null
+  trackPlaying: boolean
+  trackLoading: boolean
+  trackError: string | null
+  queue: LocalTrackMeta[]
+  shuffle: boolean
+  repeat: RepeatMode
+  trackVolume: number
+}
+
+interface TrackProgress {
+  currentTime: number
+  duration: number
 }
 
 type Listener = () => void
 const listeners = new Set<Listener>()
+const progressListeners = new Set<Listener>()
 
 let state: AudioState = {
   playing: false,
@@ -34,11 +52,25 @@ let state: AudioState = {
     brown: 0.65,
     white: 0.4,
   },
+  currentTrack: null,
+  trackPlaying: false,
+  trackLoading: false,
+  trackError: null,
+  queue: [],
+  shuffle: false,
+  repeat: 'all',
+  trackVolume: 0.85,
+}
+
+let progress: TrackProgress = {
+  currentTime: 0,
+  duration: 0,
 }
 
 const emit = () => listeners.forEach((fn) => fn())
+const emitProgress = () => progressListeners.forEach((fn) => fn())
 
-/* ---------- Offline Web Audio Graph (lazy, zero network) ---------- */
+/* ---------- Offline Web Audio Graph (Fokus-Sounds) ---------- */
 let ctx: AudioContext | null = null
 let masterGain: GainNode | null = null
 const activeNodes = new Map<FocusSoundId, { stop: () => void; gain: GainNode }>()
@@ -120,7 +152,7 @@ function startSoundNode(id: FocusSoundId) {
   gain.connect(masterGain)
 
   if (id === 'lofi') {
-    const freqs = [174.61, 220.0, 261.63, 329.63] // soft Fmaj7 pad
+    const freqs = [174.61, 220.0, 261.63, 329.63]
     const filter = audioCtx.createBiquadFilter()
     filter.type = 'lowpass'
     filter.frequency.value = 540
@@ -177,7 +209,116 @@ function startSoundNode(id: FocusSoundId) {
   })
 }
 
+/* ---------- Lokaler MP3-Player (<audio>, pro Gerät isoliert) ---------- */
+let audioEl: HTMLAudioElement | null = null
+let activeObjectUrl: string | null = null
+let loadSeq = 0
+
+function revokeActiveUrl() {
+  if (activeObjectUrl) {
+    URL.revokeObjectURL(activeObjectUrl)
+    activeObjectUrl = null
+  }
+}
+
+function updateMediaSession(track: LocalTrackMeta | null) {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+  try {
+    if (!track) {
+      navigator.mediaSession.metadata = null
+      return
+    }
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist || 'Lokale Musik',
+      album: track.folder || 'Meine Musik',
+    })
+    navigator.mediaSession.setActionHandler('play', () => audioStore.resumeTrack())
+    navigator.mediaSession.setActionHandler('pause', () => audioStore.pauseTrack())
+    navigator.mediaSession.setActionHandler('previoustrack', () => audioStore.prevTrack())
+    navigator.mediaSession.setActionHandler('nexttrack', () => audioStore.nextTrack())
+  } catch {
+    /* ignore unsupported MediaSession actions */
+  }
+}
+
+function ensureAudioEl(): HTMLAudioElement {
+  if (audioEl) return audioEl
+  const el = new Audio()
+  el.preload = 'auto'
+  el.volume = state.trackVolume
+
+  el.addEventListener('timeupdate', () => {
+    const nextTime = el.currentTime || 0
+    const nextDur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : state.currentTrack?.duration ?? 0
+    if (Math.abs(nextTime - progress.currentTime) >= 0.25 || nextDur !== progress.duration) {
+      progress = { currentTime: nextTime, duration: nextDur }
+      emitProgress()
+    }
+  })
+
+  el.addEventListener('loadedmetadata', () => {
+    const nextDur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : state.currentTrack?.duration ?? 0
+    progress = { currentTime: el.currentTime || 0, duration: nextDur }
+    emitProgress()
+  })
+
+  el.addEventListener('play', () => {
+    if (!state.trackPlaying) {
+      state = { ...state, trackPlaying: true, trackError: null }
+      emit()
+    }
+  })
+
+  el.addEventListener('pause', () => {
+    if (state.trackPlaying) {
+      state = { ...state, trackPlaying: false }
+      emit()
+    }
+  })
+
+  el.addEventListener('ended', () => {
+    if (state.repeat === 'one') {
+      el.currentTime = 0
+      el.play().catch(() => {})
+      return
+    }
+    audioStore.nextTrack(true)
+  })
+
+  el.addEventListener('error', () => {
+    state = {
+      ...state,
+      trackPlaying: false,
+      trackLoading: false,
+      trackError: 'Die Audiodatei konnte nicht abgespielt werden.',
+    }
+    emit()
+  })
+
+  audioEl = el
+  return el
+}
+
+function pickNextIndex(fromEnd: boolean): number {
+  const { queue, currentTrack, shuffle, repeat } = state
+  if (!queue.length) return -1
+  const currentIdx = currentTrack ? queue.findIndex((t) => t.id === currentTrack.id) : -1
+  if (shuffle && queue.length > 1) {
+    let pick = currentIdx
+    while (pick === currentIdx) {
+      pick = Math.floor(Math.random() * queue.length)
+    }
+    return pick
+  }
+  const next = currentIdx + 1
+  if (next < queue.length) return next
+  if (repeat === 'all' || !fromEnd) return 0
+  return -1
+}
+
 export const audioStore = {
+  /* Fokus-Sounds */
   playSound(id: FocusSoundId) {
     if (state.playing && state.activeSound === id) {
       this.pause()
@@ -231,13 +372,185 @@ export const audioStore = {
     }
     emit()
   },
+
+  /* Lokaler MP3-Player */
+  setQueue(queue: LocalTrackMeta[]) {
+    state = { ...state, queue }
+    emit()
+  },
+  async playTrack(track: LocalTrackMeta, queue?: LocalTrackMeta[]) {
+    const seq = ++loadSeq
+    const el = ensureAudioEl()
+    const nextQueue = queue ?? (state.queue.length ? state.queue : [track])
+
+    state = {
+      ...state,
+      currentTrack: track,
+      queue: nextQueue,
+      trackLoading: true,
+      trackError: null,
+    }
+    progress = { currentTime: 0, duration: track.duration || 0 }
+    emit()
+    emitProgress()
+
+    try {
+      const blob = await getTrackBlob(track.id)
+      if (seq !== loadSeq) return
+      if (!blob) {
+        state = {
+          ...state,
+          trackLoading: false,
+          trackPlaying: false,
+          trackError: 'Datei nicht mehr im lokalen Speicher gefunden.',
+        }
+        emit()
+        return
+      }
+      revokeActiveUrl()
+      activeObjectUrl = URL.createObjectURL(blob)
+      el.src = activeObjectUrl
+      el.volume = state.trackVolume
+      updateMediaSession(track)
+      await el.play()
+      if (seq !== loadSeq) return
+      state = { ...state, trackLoading: false, trackPlaying: true, trackError: null }
+      emit()
+    } catch {
+      if (seq !== loadSeq) return
+      state = {
+        ...state,
+        trackLoading: false,
+        trackPlaying: false,
+        trackError: 'Wiedergabe wurde blockiert – bitte erneut auf Play tippen.',
+      }
+      emit()
+    }
+  },
+  resumeTrack() {
+    if (!state.currentTrack) {
+      if (state.queue[0]) void this.playTrack(state.queue[0])
+      return
+    }
+    const el = ensureAudioEl()
+    if (!el.src) {
+      void this.playTrack(state.currentTrack)
+      return
+    }
+    el.play().catch(() => {})
+  },
+  pauseTrack() {
+    if (audioEl) audioEl.pause()
+  },
+  toggleTrackPlay() {
+    if (state.trackPlaying) {
+      this.pauseTrack()
+    } else {
+      this.resumeTrack()
+    }
+  },
+  stopTrack() {
+    loadSeq++
+    if (audioEl) {
+      audioEl.pause()
+      audioEl.removeAttribute('src')
+      audioEl.load()
+    }
+    revokeActiveUrl()
+    updateMediaSession(null)
+    state = { ...state, currentTrack: null, trackPlaying: false, trackLoading: false, trackError: null }
+    progress = { currentTime: 0, duration: 0 }
+    emit()
+    emitProgress()
+  },
+  nextTrack(fromEnd = false) {
+    const idx = pickNextIndex(fromEnd)
+    if (idx < 0 || !state.queue[idx]) {
+      if (fromEnd && audioEl) {
+        audioEl.pause()
+        audioEl.currentTime = 0
+        progress = { ...progress, currentTime: 0 }
+        state = { ...state, trackPlaying: false }
+        emit()
+        emitProgress()
+      }
+      return
+    }
+    void this.playTrack(state.queue[idx])
+  },
+  prevTrack() {
+    if (audioEl && audioEl.currentTime > 3) {
+      audioEl.currentTime = 0
+      progress = { ...progress, currentTime: 0 }
+      emitProgress()
+      return
+    }
+    if (!state.queue.length) return
+    const currentId = state.currentTrack?.id
+    const currentIdx = currentId ? state.queue.findIndex((t) => t.id === currentId) : 0
+    const prevIdx = currentIdx <= 0 ? state.queue.length - 1 : currentIdx - 1
+    void this.playTrack(state.queue[prevIdx])
+  },
+  seekTo(seconds: number) {
+    if (!audioEl || !Number.isFinite(seconds)) return
+    const max = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : progress.duration
+    const clamped = Math.max(0, Math.min(max || 0, seconds))
+    audioEl.currentTime = clamped
+    progress = { ...progress, currentTime: clamped }
+    emitProgress()
+  },
+  setTrackVolume(vol: number) {
+    const v = Math.max(0, Math.min(1, vol))
+    state = { ...state, trackVolume: v }
+    if (audioEl) audioEl.volume = v
+    emit()
+  },
+  toggleShuffle() {
+    state = { ...state, shuffle: !state.shuffle }
+    emit()
+  },
+  cycleRepeat() {
+    const order: RepeatMode[] = ['all', 'one', 'off']
+    const next = order[(order.indexOf(state.repeat) + 1) % order.length]
+    state = { ...state, repeat: next }
+    emit()
+  },
+  syncRemovedTracks(removedIds: string[]) {
+    if (!removedIds.length) return
+    const set = new Set(removedIds)
+    const nextQueue = state.queue.filter((t) => !set.has(t.id))
+    state = { ...state, queue: nextQueue }
+    if (state.currentTrack && set.has(state.currentTrack.id)) {
+      this.stopTrack()
+      return
+    }
+    emit()
+  },
+  syncUpdatedTrack(id: string, patch: Partial<Pick<LocalTrackMeta, 'title' | 'artist' | 'folder'>>) {
+    const queue = state.queue.map((t) => (t.id === id ? { ...t, ...patch } : t))
+    const currentTrack = state.currentTrack && state.currentTrack.id === id ? { ...state.currentTrack, ...patch } : state.currentTrack
+    state = { ...state, queue, currentTrack }
+    if (currentTrack) updateMediaSession(currentTrack)
+    emit()
+  },
+
   getState: () => state,
+  getProgress: () => progress,
   subscribe: (listener: Listener) => {
     listeners.add(listener)
     return () => listeners.delete(listener)
+  },
+  subscribeProgress: (listener: Listener) => {
+    progressListeners.add(listener)
+    return () => progressListeners.delete(listener)
   },
 }
 
 export function useAudioState() {
   return useSyncExternalStore(audioStore.subscribe, audioStore.getState, audioStore.getState)
+}
+
+/** Tickt NUR in der Fortschrittsanzeige des Players — nie in der restlichen App. */
+export function useTrackProgress() {
+  return useSyncExternalStore(audioStore.subscribeProgress, audioStore.getProgress, audioStore.getProgress)
 }
