@@ -1637,4 +1637,12 @@ textarea.field { background: rgba(255, 255, 255, 0.06); }
   .tabbar-dock::-webkit-scrollbar {
     display: none;
   }
+  .lib-top .seg {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lib-top .seg::-webkit-scrollbar {
+    display: none;
+  }
 }

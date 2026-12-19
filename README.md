@@ -2,6 +2,8 @@
 
 Persönliches KI-Dashboard für **Portfolio & Märkte**, **Tools**, **Schule**, **Library (Aufgaben & Notizen)** und **Search** — mit integriertem **KI-Agenten** (UI-Highlighting, Live-Widgets, Theme/CSS-Studio, Multi-Provider-API).
 
+Aktuelle Version: **v1.1.0** (Habits & Streaks, Prüfungs-Countdown mit Lernplan, Rebalancing-Vorschlag, Watchlist→Portfolio, Sparziel-Tracker, driftfreier Fokus-Timer mit Signalton, erweiterte Filter/Suche & Bugfixes).
+
 ## Android APK (GitHub Release)
 
 Dieses Repository enthält eine vollständige **Capacitor Android-Konfiguration** (`capacitor.config.ts`) und einen **GitHub Actions Workflow** (`.github/workflows/android-apk-release.yml`).

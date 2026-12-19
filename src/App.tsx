@@ -40,13 +40,13 @@ if (typeof document !== 'undefined') document.documentElement.dataset.theme = 'd
 type FxMode = 'full' | 'calm' | 'lite'
 type EditorKind = 'task' | 'note' | 'position'
 type TabValue = 'Home' | 'Markets' | 'Tools' | 'School' | 'Library' | 'Search'
-type SchoolView = 'homework' | 'grades' | 'cards' | 'lexicon'
+type SchoolView = 'homework' | 'exams' | 'grades' | 'cards' | 'lexicon'
 type JournalSide = 'buy' | 'sell' | 'idea'
 type LibView = 'tasks' | 'notes'
 type MarketView = 'portfolio' | 'analysis' | 'watch' | 'journal' | 'settings'
 type MarketSort = 'value' | 'pl' | 'symbol'
 type ToolView = 'savings' | 'risk' | 'percent' | 'focus'
-type Filter = 'all' | 'open' | 'done'
+type Filter = 'all' | 'open' | 'today' | 'overdue' | 'done'
 type Priority = 'high' | 'mid' | 'low'
 type Currency = 'EUR' | 'USD'
 type Provider = 'gemini' | 'openai' | 'anthropic' | 'groq' | 'openrouter' | 'custom'
@@ -58,6 +58,8 @@ type Mood =
 
 interface Task { id: string; title: string; done: boolean; priority: Priority; createdAt: number; due?: string }
 interface Homework { id: string; subject: string; title: string; due?: string; done: boolean; createdAt: number }
+interface Exam { id: string; subject: string; title: string; date: string; topic?: string; createdAt: number }
+interface Habit { id: string; title: string; streak: number; lastDoneDate?: string; createdAt: number }
 interface Grade { id: string; subject: string; label: string; value: number; weight: number; date: number }
 interface Card { id: string; subject: string; front: string; back: string; box: number; seen: number }
 interface JournalEntry { id: string; symbol: string; side: JournalSide; price?: number; reason: string; date: number }
@@ -139,8 +141,8 @@ const PROVIDERS: Record<
   gemini: {
     label: 'Gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    model: 'gemini-3.5-flash-lite',
-    presets: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'],
+    model: 'gemini-2.5-flash',
+    presets: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'],
     keyUrl: 'aistudio.google.com/apikey',
   },
   openai: {
@@ -154,7 +156,7 @@ const PROVIDERS: Record<
     label: 'Claude',
     url: 'https://api.anthropic.com/v1/messages',
     model: 'claude-sonnet-4-20250514',
-    presets: ['claude-sonnet-4-20250514', 'claude-3-5-haiku-latest'],
+    presets: ['claude-sonnet-4-20250514', 'claude-3-5-haiku-20241022'],
     keyUrl: 'console.anthropic.com/settings/keys',
   },
   groq: {
@@ -215,6 +217,11 @@ const SEED_TASKS: Task[] = [
   { id: 's1', title: 'Erste Aktie im Portfolio anlegen', done: false, priority: 'high', createdAt: Date.now() },
   { id: 's2', title: 'Sparplan durchrechnen', done: false, priority: 'mid', createdAt: Date.now() },
 ]
+const SEED_HABITS: Habit[] = [
+  { id: 'h1', title: '20 Min konzentriert lernen', streak: 0, createdAt: Date.now() },
+  { id: 'h2', title: 'Markt-Check & Watchlist prüfen', streak: 0, createdAt: Date.now() },
+  { id: 'h3', title: 'Fokus-Einheit abschließen', streak: 0, createdAt: Date.now() },
+]
 const SEED_NOTES: Note[] = [
   {
     id: 'n1',
@@ -230,6 +237,52 @@ const DEFAULT_SETTINGS: Settings = {
   lastRefresh: 0,
   customUrl: PROVIDERS.custom.url,
   aiToolsEnabled: true,
+}
+
+const playFocusChime = () => {
+  try {
+    const AC = window.AudioContext || (window as any).webkitAudioContext
+    if (!AC) return
+    const ctx = new AC()
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(660, ctx.currentTime)
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.16)
+    gain.gain.setValueAtTime(0.001, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.04)
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.65)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.7)
+    window.setTimeout(() => ctx.close().catch(() => {}), 800)
+  } catch {
+    /* Audio blocked or unsupported */
+  }
+}
+
+const copyTextSafe = async (text: string): Promise<boolean> => {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* fallback below */
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.cssText = 'position:fixed;left:-9999px;opacity:0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
 }
 
 /* ---------- Helfer ---------- */
@@ -330,6 +383,7 @@ function analyzePortfolio(positions: Position[]) {
   const value = positions.reduce((sum, p) => sum + p.shares * p.price, 0)
   const rows = positions
     .map((p) => ({
+      id: p.id,
       symbol: p.symbol,
       value: p.shares * p.price,
       weight: value > 0 ? ((p.shares * p.price) / value) * 100 : 0,
@@ -340,6 +394,7 @@ function analyzePortfolio(positions: Position[]) {
   const hhi = rows.reduce((sum, r) => sum + (r.weight / 100) ** 2, 0)
   const byPl = [...rows].sort((a, b) => b.plPct - a.plPct)
   const top = rows[0]
+  const maxAbsPl = Math.max(10, ...rows.map((r) => Math.abs(r.plPct)))
   return {
     value,
     rows,
@@ -347,6 +402,7 @@ function analyzePortfolio(positions: Position[]) {
     top,
     best: byPl[0],
     worst: byPl[byPl.length - 1],
+    maxAbsPl,
     level: !top ? 'none' : top.weight >= 40 ? 'high' : top.weight >= 25 ? 'mid' : 'low',
   }
 }
@@ -532,7 +588,7 @@ const AI_TOOLS = [
         tab: { type: 'string', enum: ['Home', 'Markets', 'Tools', 'School', 'Library', 'Search'] },
         subview: {
           type: 'string',
-          enum: ['portfolio', 'analysis', 'watch', 'journal', 'settings', 'savings', 'risk', 'percent', 'focus', 'tasks', 'notes', 'homework', 'grades', 'cards', 'lexicon'],
+          enum: ['portfolio', 'analysis', 'watch', 'journal', 'settings', 'savings', 'risk', 'percent', 'focus', 'tasks', 'notes', 'homework', 'exams', 'grades', 'cards', 'lexicon'],
         },
         targets: {
           type: 'array',
@@ -737,7 +793,7 @@ const AI_TOOLS = [
         tab: { type: 'string', enum: ['Home', 'Markets', 'Tools', 'School', 'Library', 'Search'] },
         subview: {
           type: 'string',
-          enum: ['portfolio', 'analysis', 'watch', 'journal', 'settings', 'savings', 'risk', 'percent', 'focus', 'tasks', 'notes', 'homework', 'grades', 'cards', 'lexicon'],
+          enum: ['portfolio', 'analysis', 'watch', 'journal', 'settings', 'savings', 'risk', 'percent', 'focus', 'tasks', 'notes', 'homework', 'exams', 'grades', 'cards', 'lexicon'],
         },
       },
       required: ['tab'],
@@ -919,6 +975,38 @@ const AI_TOOLS = [
         },
       },
       required: ['subject', 'cards'],
+    },
+  },
+  {
+    name: 'add_exam',
+    description: 'Trägt einen Prüfungs- oder Schularbeitstermin ein.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        subject: { type: 'string' },
+        title: { type: 'string' },
+        date: { type: 'string', description: 'Datum als YYYY-MM-DD' },
+        topic: { type: 'string' },
+      },
+      required: ['subject', 'title', 'date'],
+    },
+  },
+  {
+    name: 'add_habit',
+    description: 'Erstellt eine neue tägliche Gewohnheit (Habit) auf dem Home-Dashboard.',
+    input_schema: {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'toggle_habit',
+    description: 'Hakt eine tägliche Gewohnheit für heute ab (oder nimmt den Haken zurück).',
+    input_schema: {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      required: ['title'],
     },
   },
 ]
@@ -1391,12 +1479,27 @@ const todayStr = () => {
 }
 
 type DueTone = 'late' | 'today' | 'soon' | 'later'
+const parseYmdUtc = (ymd: string): number | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)
+  if (!m) return null
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3])
+  const dt = Date.UTC(y, mo - 1, d)
+  return Number.isFinite(dt) ? dt : null
+}
+const addDaysYmd = (ymd: string, delta: number) => {
+  const utc = parseYmdUtc(ymd)
+  if (utc === null) return ymd
+  const dt = new Date(utc + delta * 86400000)
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`
+}
 function dueInfo(task: { due?: string; done: boolean }): { label: string; tone: DueTone } | null {
   if (!task.due) return null
-  const at = new Date(`${task.due}T00:00:00`)
-  const short = at.toLocaleDateString('de-AT', { day: 'numeric', month: 'short' })
+  const dueUtc = parseYmdUtc(task.due)
+  const todayUtc = parseYmdUtc(todayStr())
+  if (dueUtc === null || todayUtc === null) return null
+  const short = new Date(dueUtc).toLocaleDateString('de-AT', { day: 'numeric', month: 'short', timeZone: 'UTC' })
   if (task.done) return { label: short, tone: 'later' }
-  const diff = Math.round((at.getTime() - new Date(`${todayStr()}T00:00:00`).getTime()) / 86400000)
+  const diff = Math.round((dueUtc - todayUtc) / 86400000)
   if (diff < 0) return { label: diff === -1 ? 'Gestern fällig' : `${-diff} Tage überfällig`, tone: 'late' }
   if (diff === 0) return { label: 'Heute', tone: 'today' }
   if (diff === 1) return { label: 'Morgen', tone: 'soon' }
@@ -1668,11 +1771,18 @@ function App() {
   const [focusSessions, setFocusSessions] = useStored<number>('ws-focus-sessions', 0)
 
   const [homework, setHomework] = useStored<Homework[]>('ws-homework', [])
+  const [exams, setExams] = useStored<Exam[]>('ws-exams', [])
+  const [habits, setHabits] = useStored<Habit[]>('ws-habits', SEED_HABITS)
   const [grades, setGrades] = useStored<Grade[]>('ws-grades', [])
   const [cards, setCards] = useStored<Card[]>('ws-cards', [])
   const [journal, setJournal] = useStored<JournalEntry[]>('ws-journal', [])
+  const [focusLog, setFocusLog] = useStored<{ date: string; minutes: number }>('ws-focus-today', { date: todayStr(), minutes: 0 })
+  const [focusSound, setFocusSound] = useStored<boolean>('ws-focus-sound', true)
+  const [savingsGoal, setSavingsGoal] = useStored<string>('ws-savings-goal', '10000')
   const [schoolView, setSchoolView] = useState<SchoolView>('homework')
   const [hwForm, setHwForm] = useState({ title: '', subject: 'Mathe', due: '' })
+  const [examForm, setExamForm] = useState({ subject: 'Mathe', title: '', date: '', topic: '' })
+  const [habitInput, setHabitInput] = useState('')
   const [gradeForm, setGradeForm] = useState({ subject: 'Mathe', label: '', value: '2', weight: '2' })
   const [goal, setGoal] = useState({ subject: 'Mathe', target: '2', weight: '2' })
   const [cardForm, setCardForm] = useState({ subject: 'Wirtschaft', front: '', back: '' })
@@ -1690,7 +1800,7 @@ function App() {
   const [noteSearch, setNoteSearch] = useState('')
   const [taskDue, setTaskDue] = useState('')
   const [editor, setEditor] = useState<{ kind: EditorKind; id: string } | null>(null)
-  const [draft, setDraft] = useState({ title: '', body: '', prio: 'mid' as Priority, due: '', shares: '', buy: '' })
+  const [draft, setDraft] = useState({ title: '', body: '', prio: 'mid' as Priority, due: '', pinned: false, shares: '', buy: '', price: '' })
   const [confirm, setConfirm] = useState<{ title: string; description: string; label: string; action: () => void } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -1709,10 +1819,12 @@ function App() {
   const [risk, setRisk] = useState({ capital: '10000', risk: '1', entry: '100', stop: '95', tp: '115' })
   const [pc, setPc] = useState({ a: '100', b: '125', part: '15', whole: '200', pctOf: '19', baseOf: '250' })
 
-  /* Fokus-Timer (global aktiv) */
+  /* Fokus-Timer (global aktiv, zeitstempelbasiert gegen Drift im Hintergrund/APK) */
   const [focusDurationMin, setFocusDurationMin] = useState(25)
   const [focusLeftSec, setFocusLeftSec] = useState(25 * 60)
   const [focusRunning, setFocusRunning] = useState(false)
+  const focusEndsAtRef = useRef<number | null>(null)
+  const focusCompletedRef = useRef(false)
 
   /* KI-Assistent & Studio & API */
   const [aiOpen, setAiOpen] = useState(false)
@@ -1785,22 +1897,49 @@ function App() {
     [react],
   )
 
-  /* ---------- Fokus-Timer Tick ---------- */
+  /* ---------- Timers aufräumen bei Unmount ---------- */
   useEffect(() => {
-    if (!focusRunning) return
-    const iv = window.setInterval(() => {
-      setFocusLeftSec((s) => {
-        if (s <= 1) {
-          setFocusRunning(false)
-          setFocusSessions((c) => c + 1)
-          notify('Fokus-Einheit abgeschlossen! Zeit für eine Pause.')
-          return focusDurationMin * 60
-        }
-        return s - 1
-      })
-    }, 1000)
+    return () => {
+      window.clearTimeout(moodTimer.current)
+      window.clearTimeout(toastTimer.current)
+      window.clearTimeout(highlightTimer.current)
+    }
+  }, [])
+
+  /* ---------- Fokus-Timer Tick (driftfrei mit Timestamp) ---------- */
+  useEffect(() => {
+    if (!focusRunning) {
+      focusEndsAtRef.current = null
+      return
+    }
+    focusCompletedRef.current = false
+    if (!focusEndsAtRef.current) {
+      focusEndsAtRef.current = Date.now() + focusLeftSec * 1000
+    }
+    const tick = () => {
+      if (!focusEndsAtRef.current) return
+      const rem = Math.max(0, Math.ceil((focusEndsAtRef.current - Date.now()) / 1000))
+      setFocusLeftSec(rem)
+      if (rem <= 0 && !focusCompletedRef.current) {
+        focusCompletedRef.current = true
+        focusEndsAtRef.current = null
+        setFocusRunning(false)
+        setFocusSessions((c) => c + 1)
+        const td = todayStr()
+        setFocusLog((prev) => ({
+          date: td,
+          minutes: (prev.date === td ? prev.minutes : 0) + focusDurationMin,
+        }))
+        if (focusSound) playFocusChime()
+        notify('Fokus-Einheit abgeschlossen! Zeit für eine Pause.')
+        setFocusLeftSec(focusDurationMin * 60)
+      }
+    }
+    tick()
+    const iv = window.setInterval(tick, 500)
     return () => window.clearInterval(iv)
-  }, [focusRunning, focusDurationMin, notify, setFocusSessions])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRunning, focusDurationMin, focusSound, notify, setFocusSessions, setFocusLog])
 
   /* ---------- Highlight-Trigger ---------- */
   const triggerHighlights = useCallback(
@@ -1813,7 +1952,7 @@ function App() {
         setActiveTab(opts.tab)
         if (opts.subview) {
           if (['portfolio', 'analysis', 'watch', 'journal', 'settings'].includes(opts.subview)) setMarketView(opts.subview as MarketView)
-          if (['homework', 'grades', 'cards', 'lexicon'].includes(opts.subview)) setSchoolView(opts.subview as SchoolView)
+          if (['homework', 'exams', 'grades', 'cards', 'lexicon'].includes(opts.subview)) setSchoolView(opts.subview as SchoolView)
           if (['savings', 'risk', 'percent', 'focus'].includes(opts.subview)) setToolView(opts.subview as ToolView)
           if (['tasks', 'notes'].includes(opts.subview)) setLibView(opts.subview as LibView)
         }
@@ -2123,20 +2262,65 @@ function App() {
   }
   const removeJournal = (id: string) => removeWithUndo(journal, setJournal, id, 'Eintrag gelöscht')
 
+  const addExam = (subject: string, title: string, date: string, topic?: string) => {
+    const t = title.trim()
+    if (!t || !date) {
+      notify('Titel und Datum ausfüllen')
+      return false
+    }
+    setExams((prev) => [{ id: uid(), subject, title: t, date, topic: topic?.trim() || undefined, createdAt: Date.now() }, ...prev])
+    notify(`Prüfung eingetragen: ${t}`)
+    return true
+  }
+  const removeExam = (id: string) => removeWithUndo(exams, setExams, id, 'Prüfung gelöscht')
+
+  const addHabit = (title: string) => {
+    const t = title.trim()
+    if (!t) return false
+    setHabits((prev) => [{ id: uid(), title: t, streak: 0, createdAt: Date.now() }, ...prev])
+    notify(`Habit angelegt: ${t}`)
+    return true
+  }
+  const toggleHabit = (id: string) => {
+    const td = todayStr()
+    const yest = addDaysYmd(td, -1)
+    setHabits((prev) =>
+      prev.map((h) => {
+        if (h.id !== id) return h
+        if (h.lastDoneDate === td) {
+          return { ...h, lastDoneDate: undefined, streak: Math.max(0, h.streak - 1) }
+        }
+        const nextStreak = h.lastDoneDate === yest ? h.streak + 1 : 1
+        react('wink', 1400)
+        return { ...h, lastDoneDate: td, streak: nextStreak }
+      }),
+    )
+  }
+  const removeHabit = (id: string) => removeWithUndo(habits, setHabits, id, 'Habit gelöscht')
+
   /* ---------- Editor (Aufgabe / Notiz / Position) ---------- */
   const openEditor = (kind: EditorKind, id: string) => {
     if (kind === 'task') {
       const t = tasks.find((x) => x.id === id)
       if (!t) return
-      setDraft({ title: t.title, body: '', prio: t.priority, due: t.due ?? '', shares: '', buy: '' })
+      setDraft({ title: t.title, body: '', prio: t.priority, due: t.due ?? '', pinned: false, shares: '', buy: '', price: '' })
     } else if (kind === 'note') {
       const n = notes.find((x) => x.id === id)
       if (!n) return
-      setDraft({ title: n.title, body: n.body, prio: 'mid', due: '', shares: '', buy: '' })
+      setDraft({ title: n.title, body: n.body, prio: 'mid', due: '', pinned: n.pinned, shares: '', buy: '', price: '' })
     } else {
       const pos = positions.find((x) => x.id === id)
       if (!pos) return
-      setDraft({ title: pos.symbol, body: '', prio: 'mid', due: '', shares: String(pos.shares), buy: String(pos.buy) })
+      setDraft({
+        title: pos.symbol,
+        body: '',
+        prio: 'mid',
+        due: '',
+        pinned: false,
+        shares: String(pos.shares),
+        buy: String(pos.buy),
+        price: String(pos.price),
+      })
     }
     setEditor({ kind, id })
   }
@@ -2152,15 +2336,18 @@ function App() {
     } else if (editor.kind === 'note') {
       setNotes((prev) =>
         prev.map((n) =>
-          n.id === editor.id ? { ...n, title: draft.title.trim() || 'Ohne Titel', body: draft.body.trim() } : n,
+          n.id === editor.id
+            ? { ...n, title: draft.title.trim() || 'Ohne Titel', body: draft.body.trim(), pinned: draft.pinned }
+            : n,
         ),
       )
       notify('Notiz aktualisiert')
     } else {
       const shares = num(draft.shares)
       const buy = num(draft.buy)
+      const price = num(draft.price) > 0 ? num(draft.price) : buy
       if (shares <= 0 || buy <= 0) return notify('Gültige Stückzahl und Kaufkurs eingeben')
-      setPositions((prev) => prev.map((x) => (x.id === editor.id ? { ...x, shares, buy } : x)))
+      setPositions((prev) => prev.map((x) => (x.id === editor.id ? { ...x, shares, buy, price } : x)))
       notify('Position aktualisiert')
     }
     setEditor(null)
@@ -2239,19 +2426,62 @@ function App() {
     notify(`${map.size} von ${symbols.length} Kursen aktualisiert`)
   }
 
+  const moveWatchToPortfolio = (w: Watch) => {
+    const px = w.price > 0 ? w.price : w.target && w.target > 0 ? w.target : 100
+    setPositions((prev) => [{ id: uid(), symbol: w.symbol, shares: 1, buy: px, price: px, prev: w.prev || px }, ...prev])
+    setWatch((prev) => prev.filter((x) => x.id !== w.id))
+    setMarketView('portfolio')
+    notify(`${w.symbol} ins Portfolio übernommen (1 Stk)`)
+  }
+
   /* ---------- Backup ---------- */
-  const exportData = () => {
-    const blob = new Blob(
-      [JSON.stringify({ tasks, notes, positions, watch, widgets, customCss, themeTokens, focusSessions, homework, grades, cards, journal }, null, 2)],
-      { type: 'application/json' },
+  const buildBackupJson = () =>
+    JSON.stringify(
+      {
+        version: '1.1.0',
+        tasks,
+        notes,
+        positions,
+        watch,
+        widgets,
+        customCss,
+        themeTokens,
+        focusSessions,
+        focusLog,
+        savingsGoal,
+        homework,
+        exams,
+        habits,
+        grades,
+        cards,
+        journal,
+        currency: settings.currency,
+      },
+      null,
+      2,
     )
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'workspace-backup.json'
-    a.click()
-    URL.revokeObjectURL(url)
-    notify('Backup exportiert')
+  const exportData = () => {
+    const json = buildBackupJson()
+    try {
+      const blob = new Blob([json], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'dashboard-ai-backup.json'
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      notify('Backup exportiert')
+    } catch {
+      copyTextSafe(json).then((ok) =>
+        notify(ok ? 'Backup in Zwischenablage kopiert' : 'Export fehlgeschlagen'),
+      )
+    }
+  }
+  const copyBackup = async () => {
+    const ok = await copyTextSafe(buildBackupJson())
+    notify(ok ? 'Backup JSON kopiert' : 'Kopieren fehlgeschlagen')
   }
   const importData = (file: File) => {
     const reader = new FileReader()
@@ -2267,10 +2497,15 @@ function App() {
           if (typeof d.customCss === 'string') setCustomCss(d.customCss)
           if (d.themeTokens && typeof d.themeTokens === 'object') setThemeTokens(d.themeTokens)
           if (typeof d.focusSessions === 'number') setFocusSessions(d.focusSessions)
+          if (d.focusLog && typeof d.focusLog.minutes === 'number') setFocusLog(d.focusLog)
+          if (typeof d.savingsGoal === 'string') setSavingsGoal(d.savingsGoal)
           if (Array.isArray(d.homework)) setHomework(d.homework)
+          if (Array.isArray(d.exams)) setExams(d.exams)
+          if (Array.isArray(d.habits)) setHabits(d.habits)
           if (Array.isArray(d.grades)) setGrades(d.grades)
           if (Array.isArray(d.cards)) setCards(d.cards)
           if (Array.isArray(d.journal)) setJournal(d.journal)
+          if (d.currency === 'EUR' || d.currency === 'USD') setSettings((s) => ({ ...s, currency: d.currency }))
           notify('Backup importiert')
         } else notify('Datei passt nicht')
       } catch {
@@ -2311,8 +2546,16 @@ function App() {
   }, [notes, noteSearch])
   const visibleTasks = useMemo(() => {
     const qTask = taskSearch.trim().toLowerCase()
+    const td = todayStr()
     return tasks
-      .filter((t) => (filter === 'all' ? true : filter === 'open' ? !t.done : t.done))
+      .filter((t) => {
+        if (filter === 'all') return true
+        if (filter === 'open') return !t.done
+        if (filter === 'done') return t.done
+        if (filter === 'today') return !t.done && t.due === td
+        if (filter === 'overdue') return !t.done && Boolean(t.due && t.due < td)
+        return true
+      })
       .filter((t) => (!qTask ? true : t.title.toLowerCase().includes(qTask)))
       .sort(
         (a, b) =>
@@ -2376,7 +2619,24 @@ function App() {
         { label: 'Börsen-Lexikon', tab: 'School' as TabValue, sub: 'lexicon', hi: 'school:lexicon' },
       ].filter((f) => f.label.toLowerCase().includes(q))
     : []
-  const totalHits = taskHits.length + noteHits.length + stockHits.length + widgetHits.length + featureHits.length
+  const hwHits = q ? homework.filter((h) => h.title.toLowerCase().includes(q) || h.subject.toLowerCase().includes(q)) : []
+  const examHits = q ? exams.filter((x) => x.title.toLowerCase().includes(q) || x.subject.toLowerCase().includes(q) || (x.topic || '').toLowerCase().includes(q)) : []
+  const cardHits = q ? cards.filter((c) => c.front.toLowerCase().includes(q) || c.back.toLowerCase().includes(q) || c.subject.toLowerCase().includes(q)) : []
+  const journalHits = q ? journal.filter((j) => j.symbol.toLowerCase().includes(q) || j.reason.toLowerCase().includes(q)) : []
+  const habitHits = q ? habits.filter((h) => h.title.toLowerCase().includes(q)) : []
+  const lexSearchHits = q ? LEXICON.filter((l) => l.term.toLowerCase().includes(q) || l.def.toLowerCase().includes(q)) : []
+  const totalHits =
+    taskHits.length +
+    noteHits.length +
+    stockHits.length +
+    widgetHits.length +
+    featureHits.length +
+    hwHits.length +
+    examHits.length +
+    cardHits.length +
+    journalHits.length +
+    habitHits.length +
+    lexSearchHits.length
 
   const openLibrary = (view: LibView) => {
     setLibView(view)
@@ -2392,19 +2652,39 @@ function App() {
     () => calcSavingsSeries(num(sav.start), num(sav.monthly), num(sav.rate), num(sav.years)),
     [sav],
   )
+  const goalMonths = useMemo(() => {
+    const target = num(savingsGoal)
+    const start = num(sav.start)
+    const monthly = num(sav.monthly)
+    const rate = num(sav.rate)
+    if (target <= 0) return null
+    if (start >= target) return 0
+    if (monthly <= 0 && rate <= 0) return Infinity
+    const rm = Math.pow(1 + rate / 100, 1 / 12) - 1
+    let bal = start
+    for (let m = 1; m <= 600; m++) {
+      bal = bal * (1 + rm) + monthly
+      if (bal >= target) return m
+    }
+    return Infinity
+  }, [sav, savingsGoal])
 
   const riskResult = useMemo(() => {
     const capital = num(risk.capital)
-    const riskPct = num(risk.risk)
+    const riskPct = Math.max(0, Math.min(100, num(risk.risk)))
     const entry = num(risk.entry)
     const stop = num(risk.stop)
     const tp = num(risk.tp)
     const perShare = Math.abs(entry - stop)
     const maxLoss = (capital * riskPct) / 100
     const shares = perShare > 0 ? Math.floor(maxLoss / perShare) : 0
-    const rewardPerShare = Math.abs(tp - entry)
-    const crv = perShare > 0 && tp > 0 ? rewardPerShare / perShare : 0
-    return { maxLoss, shares, value: shares * entry, perShare, crv, potentialProfit: shares * rewardPerShare }
+    const isLong = entry >= stop
+    const tpValid = tp > 0 && (isLong ? tp > entry : tp < entry)
+    const rewardPerShare = tpValid ? Math.abs(tp - entry) : 0
+    const crv = perShare > 0 && tpValid ? rewardPerShare / perShare : 0
+    const value = shares * entry
+    const overCapital = capital > 0 && value > capital
+    return { maxLoss, shares, value, perShare, crv, potentialProfit: shares * rewardPerShare, overCapital, isLong, tpInvalid: tp > 0 && !tpValid }
   }, [risk])
 
   const changePct = num(pc.a) !== 0 ? ((num(pc.b) - num(pc.a)) / Math.abs(num(pc.a))) * 100 : 0
@@ -2480,6 +2760,8 @@ function App() {
     positions,
     watch,
     homework,
+    exams,
+    habits,
     grades,
     cards,
     journal,
@@ -2513,18 +2795,18 @@ function App() {
       'HIGHLIGHTING & VISUELLES ERKLÄREN (SEHR WICHTIG):',
       '- Wenn der Nutzer eine Frage zu bestimmten Bereichen, Zahlen, Aufgaben, Aktien, Notizen oder Rechnern stellt (z. B. "Wo sehe ich meinen Gewinn?", "Welche Aufgaben sind wichtig?", "Wie ist mein Portfolio verteilt?", "Erkläre den Sparplan"), nutze PROAKTIV das Tool `highlight_ui` (optional direkt mit `tab` & `subview`), um die passenden Elemente auf der Oberfläche leuchtend zu umranden und mit kurzen Erklär-Labels zu beschriften!',
       '- Verfügbare Highlight-IDs:',
-      '  * Home: home:command-bar, home:kpi-portfolio, home:kpi-today, home:kpi-tasks, home:kpi-workspace, home:portfolio-card, home:progress, home:next-tasks, home:pinned-notes, home:watchlist',
-      '  * Markets: markets:stats, markets:alloc, markets:portfolio-list, markets:analysis, markets:journal, markets:watchlist, markets:settings',
+      '  * Home: home:command-bar, home:kpi-portfolio, home:kpi-today, home:kpi-tasks, home:kpi-school, home:portfolio-card, home:habits, home:progress, home:next-tasks, home:pinned-notes, home:watchlist',
+      '  * Markets: markets:stats, markets:alloc, markets:portfolio-list, markets:analysis, markets:rebalance, markets:journal, markets:watchlist, markets:settings',
       '  * Tools: tools:savings, tools:savings-chart, tools:risk, tools:percent, tools:focus',
       '  * Library: library:tasks, library:notes, library:backup',
-      '  * School: school:homework, school:grades, school:cards, school:lexicon, home:school',
+      '  * School: school:homework, school:exams, school:grades, school:cards, school:lexicon, home:school',
       '  * Einzelne Elemente: task:<titel>, note:<titel>, position:<symbol>, watch:<symbol>, widget:<titel>',
       '',
       'DEINE PROGRAMMIER- & AGENT-FÄHIGKEITEN:',
       '1. Live-Widgets bauen (`create_widget`, `update_widget`, `delete_widget`): Schreibe sauberes, eigenständiges HTML + CSS + JavaScript für Home. Die Widgets erben automatisch --accent, --accent-soft, --text, --text-muted und Inter.',
       '2. Design & Layout live verändern (`set_theme`, `set_custom_css`).',
       `3. Lokaler Quellcode-Zugriff: ${projectDirRef.current ? `AKTIV (${projectDirRef.current.name}, ${s.projectFiles.length} Dateien).` : 'NICHT VERBUNDEN (Hinweis: Tab "Projekt" im Agent-Studio).'}`,
-      '4. Workspace & Tools: `add_task`, `update_task`, `complete_task`, `delete_task`, `add_note`, `update_note`, `delete_note`, `add_position`, `delete_position`, `add_to_watchlist`, `delete_from_watchlist`, `savings_plan`, `position_size`, `control_timer`, `set_currency`, `open_tab`, `analyze_portfolio`, `add_journal_entry`, `add_homework`, `complete_homework`, `add_grade`, `add_flashcards`.',
+      '4. Workspace & Tools: `add_task`, `update_task`, `complete_task`, `delete_task`, `add_note`, `update_note`, `delete_note`, `add_position`, `delete_position`, `add_to_watchlist`, `delete_from_watchlist`, `savings_plan`, `position_size`, `control_timer`, `set_currency`, `open_tab`, `analyze_portfolio`, `add_journal_entry`, `add_homework`, `complete_homework`, `add_exam`, `add_habit`, `toggle_habit`, `add_grade`, `add_flashcards`.',
       '',
       `AKTUELLER ZUSTAND (${new Date().toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}):`,
       `- Aktiver Tab: ${s.activeTab}, Währung: ${s.settings.currency}`,
@@ -2539,6 +2821,8 @@ function App() {
       `- Watchlist (${s.watch.length}): ${s.watch.map((w: Watch) => `${w.symbol} (${w.price || '–'})`).join(', ') || 'leer'}`,
       `- Hausaufgaben offen (${s.homework.filter((h: Homework) => !h.done).length}):`,
       ...s.homework.filter((h: Homework) => !h.done).slice(0, 15).map((h: Homework) => `  - ${h.subject}: ${h.title}${h.due ? ` (fällig ${h.due})` : ''}`),
+      `- Prüfungen (${s.exams.length}): ${s.exams.slice(0, 10).map((x: Exam) => `${x.subject}: ${x.title} (${x.date})`).join(', ') || 'keine'}`,
+      `- Habits (${s.habits.length}): ${s.habits.map((h: Habit) => `${h.title} (${h.lastDoneDate === todayStr() ? 'heute erledigt' : 'offen'}, Streak ${h.streak})`).join(', ') || 'keine'}`,
       `- Noten: ${subjectStats(s.grades).map((x) => `${x.subject} Ø ${fmtAvg(x.avg)} (${x.count})`).join(', ') || 'keine'}`,
       `- Lernkarten: ${s.cards.length} (Fächer: ${[...new Set(s.cards.map((c: Card) => c.subject))].join(', ') || '–'})`,
       `- Trade-Journal (letzte ${Math.min(8, s.journal.length)}):`,
@@ -2807,12 +3091,34 @@ function App() {
         ])
         return { ok: true, msg: `${fresh.length} Lernkarten (${subject})` }
       }
+      case 'add_exam': {
+        const title = String(input.title ?? '').trim()
+        const date = String(input.date ?? '').trim()
+        if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, msg: 'Titel und gültiges Datum (YYYY-MM-DD) fehlen' }
+        const subject = String(input.subject ?? 'Sonstiges')
+        const topic = input.topic ? String(input.topic).trim() : undefined
+        setExams((prev) => [{ id: uid(), subject, title, date, topic, createdAt: Date.now() }, ...prev])
+        return { ok: true, msg: `Prüfung eingetragen: ${subject} – ${title} (${date})` }
+      }
+      case 'add_habit': {
+        const title = String(input.title ?? '').trim()
+        if (!title) return { ok: false, msg: 'Titel fehlt' }
+        setHabits((prev) => [{ id: uid(), title, streak: 0, createdAt: Date.now() }, ...prev])
+        return { ok: true, msg: `Habit angelegt: ${title}` }
+      }
+      case 'toggle_habit': {
+        const needle = String(input.title ?? '').trim().toLowerCase()
+        const hit = needle ? s.habits.find((h: Habit) => h.title.toLowerCase().includes(needle)) : null
+        if (!hit) return { ok: false, msg: 'Habit nicht gefunden' }
+        toggleHabit(hit.id)
+        return { ok: true, msg: `Habit umgeschaltet: ${hit.title}` }
+      }
       case 'open_tab': {
         if (!['Home', 'Markets', 'Tools', 'School', 'Library', 'Search'].includes(input.tab)) return { ok: false, msg: 'Unbekannter Bereich' }
         setActiveTab(input.tab)
         if (input.subview) {
           if (['portfolio', 'analysis', 'watch', 'journal', 'settings'].includes(input.subview)) setMarketView(input.subview)
-          if (['homework', 'grades', 'cards', 'lexicon'].includes(input.subview)) setSchoolView(input.subview)
+          if (['homework', 'exams', 'grades', 'cards', 'lexicon'].includes(input.subview)) setSchoolView(input.subview)
           if (['savings', 'risk', 'percent', 'focus'].includes(input.subview)) setToolView(input.subview)
           if (['tasks', 'notes'].includes(input.subview)) setLibView(input.subview)
         }
@@ -3123,6 +3429,21 @@ function App() {
   const upcomingHw = sortedHw.filter((h) => !h.done).slice(0, 4)
   const studyCard = study ? cards.find((c) => c.id === study.ids[study.i]) : undefined
   const cardSubjects = useMemo(() => [...new Set(cards.map((c) => c.subject))], [cards])
+  useEffect(() => {
+    if (cardFilter !== 'all' && !cardSubjects.includes(cardFilter)) {
+      setCardFilter('all')
+    }
+  }, [cardFilter, cardSubjects])
+  const sortedExams = useMemo(
+    () => [...exams].sort((a, b) => a.date.localeCompare(b.date)),
+    [exams],
+  )
+  const nextExam = useMemo(
+    () => sortedExams.find((x) => x.date >= todayStr()) ?? null,
+    [sortedExams],
+  )
+  const todayFocusMin = focusLog.date === todayStr() ? focusLog.minutes : 0
+  const habitsDoneToday = habits.filter((h) => h.lastDoneDate === todayStr()).length
   const cardsInScope = cards.filter((c) => cardFilter === 'all' || c.subject === cardFilter)
   const lexHits = useMemo(() => {
     const ql = lexQ.trim().toLowerCase()
@@ -3133,7 +3454,7 @@ function App() {
     const sum = gs.reduce((acc, g) => acc + g.value * g.weight, 0)
     const w0 = gs.reduce((acc, g) => acc + g.weight, 0)
     const w = num(goal.weight) || 1
-    return { need: (num(goal.target) * (w0 + w) - sum) / w, avg: w0 > 0 ? sum / w0 : null }
+    return { need: (num(goal.target) * (w0 + w) - sum) / w, avg: w0 > 0 ? sum / w0 : null, count: gs.length }
   }, [grades, goal])
   const stressPct = Math.min(100, Math.max(0, num(stress)))
 
@@ -3196,6 +3517,7 @@ function App() {
     { id: 'analysis', label: 'Portfolio-Analyse & Stresstest', hint: 'Märkte', run: goTab('Markets', 'analysis') },
     { id: 'journal', label: 'Trade-Journal', hint: 'Märkte', run: goTab('Markets', 'journal') },
     { id: 'homework', label: 'Hausaufgaben', hint: 'Schule', run: goTab('School', 'homework') },
+    { id: 'exams', label: 'Prüfungen & Countdown', hint: 'Schule', run: goTab('School', 'exams') },
     { id: 'grades', label: 'Noten & Notenrechner', hint: 'Schule', run: goTab('School', 'grades') },
     { id: 'cards', label: 'Lernkarten lernen', hint: 'Schule', run: goTab('School', 'cards') },
     { id: 'lexicon', label: 'Börsen-Lexikon', hint: 'Schule', run: goTab('School', 'lexicon') },
@@ -3209,6 +3531,7 @@ function App() {
     { id: 'settings', label: 'Einstellungen öffnen', hint: 'App', run: () => setSettingsOpen(true) },
     { id: 'timer', label: focusRunning ? 'Fokus pausieren' : 'Fokus starten', hint: 'Timer', run: () => setFocusRunning((r) => !r) },
     { id: 'export', label: 'Backup exportieren', hint: 'Daten', run: exportData },
+    { id: 'copy-backup', label: 'Backup JSON kopieren', hint: 'Daten', run: copyBackup },
     ...(positions.length === 0 ? [{ id: 'demo', label: 'Demo-Portfolio laden', hint: 'Märkte', run: loadDemoMarket }] : []),
     ...FX_OPTIONS.map((o) => ({
       id: `fx-${o.value}`,
@@ -3703,6 +4026,18 @@ function App() {
                     </Button>
                   }
                 >
+                  {nextExam && (() => {
+                    const exDue = dueInfo({ due: nextExam.date, done: false })
+                    return (
+                      <div className="mini-note" style={{ borderColor: 'var(--accent-soft)' }}>
+                        <header>
+                          <strong>Nächste Prüfung: {nextExam.title}</strong>
+                          {exDue && <span className={`due-chip ${exDue.tone}`}>{exDue.label}</span>}
+                        </header>
+                        <p>{nextExam.subject}{nextExam.topic ? ` · ${nextExam.topic}` : ''}</p>
+                      </div>
+                    )
+                  })()}
                   {upcomingHw.length ? (
                     <ul className="task-list">
                       {upcomingHw.map((h) => {
@@ -3720,6 +4055,46 @@ function App() {
                   ) : (
                     <p className="empty">Keine offenen Hausaufgaben.</p>
                   )}
+                </Section>
+
+                <Section
+                  title="Tägliche Habits"
+                  hi="home:habits"
+                  hiLabel="Tägliche Gewohnheiten"
+                  aside={<span className="due-chip soon">{habitsDoneToday}/{habits.length} heute</span>}
+                >
+                  <ul className="task-list">
+                    {habits.map((h) => {
+                      const doneToday = h.lastDoneDate === todayStr()
+                      return (
+                        <li key={h.id} className={`task-row${doneToday ? ' is-done' : ''}`}>
+                          <Check checked={doneToday} onChange={() => toggleHabit(h.id)} label={h.title} />
+                          <span className="task-title">{h.title}</span>
+                          {h.streak > 0 && <span className="due-chip today">🔥 {h.streak}d</span>}
+                          <Menu
+                            aria-label={`Aktionen für ${h.title}`}
+                            items={[{ label: 'Löschen', icon: <TrashIcon />, destructive: true, onSelect: () => removeHabit(h.id) }]}
+                          />
+                        </li>
+                      )
+                    })}
+                    {habits.length === 0 && <li className="empty">Noch keine Habits angelegt.</li>}
+                  </ul>
+                  <form
+                    className="quick-form"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (addHabit(habitInput)) setHabitInput('')
+                    }}
+                  >
+                    <Input
+                      size="sm"
+                      placeholder="Neues Habit (z. B. 15 Min lesen)…"
+                      value={habitInput}
+                      onValueChange={setHabitInput}
+                    />
+                    <Button type="submit" size="sm" icon={<PlusIcon />} aria-label="Habit hinzufügen" />
+                  </form>
                 </Section>
 
                 <Section title="Fortschritt" hi="home:progress" hiLabel="Aufgaben-Fortschritt">
@@ -3962,6 +4337,7 @@ function App() {
                     {watch.map((w) => {
                       const ch = w.prev > 0 ? ((w.price - w.prev) / w.prev) * 100 : 0
                       const targetHit = Boolean(w.target && w.price > 0 && w.price <= w.target)
+                      const targetGap = w.target && w.price > 0 ? ((w.target - w.price) / w.price) * 100 : null
                       return (
                         <li key={w.id} className="pos-row" data-hi={`watch:${w.symbol}`} data-hi-label={`Watchlist ${w.symbol}`}>
                           <div className="pos-name">
@@ -3969,7 +4345,12 @@ function App() {
                               {w.symbol}
                               {targetHit && <span className="target-hit">Ziel erreicht</span>}
                             </strong>
-                            {w.target ? <span>Ziel: {money(w.target)}</span> : null}
+                            {w.target ? (
+                              <span>
+                                Ziel: {money(w.target)}
+                                {targetGap !== null && !targetHit ? ` (${pctFmt(targetGap)})` : ''}
+                              </span>
+                            ) : null}
                           </div>
                           <Input
                             key={`${w.id}-${w.price}`}
@@ -3988,7 +4369,11 @@ function App() {
                           </div>
                           <Menu
                             aria-label={`Aktionen für ${w.symbol}`}
-                            items={[{ label: 'Entfernen', icon: <TrashIcon />, destructive: true, onSelect: () => removeWatch(w.id) }]}
+                            items={[
+                              { label: 'Ins Portfolio übernehmen', icon: <PlusIcon />, onSelect: () => moveWatchToPortfolio(w) },
+                              'separator',
+                              { label: 'Entfernen', icon: <TrashIcon />, destructive: true, onSelect: () => removeWatch(w.id) },
+                            ]}
                           />
                         </li>
                       )
@@ -4029,15 +4414,46 @@ function App() {
                       <span className="eyebrow group">Gewinn / Verlust je Position</span>
                       <ul className="pl-bars">
                         {analysis.rows.map((r) => (
-                          <li key={r.symbol}>
+                          <li key={r.id}>
                             <span>{r.symbol}</span>
                             <div className="pl-track">
-                              <i style={{ width: `${Math.min(100, Math.abs(r.plPct))}%`, background: r.pl >= 0 ? 'var(--up)' : 'var(--down)' }} />
+                              <i
+                                style={{
+                                  width: `${Math.min(100, (Math.abs(r.plPct) / analysis.maxAbsPl) * 100)}%`,
+                                  background: r.pl >= 0 ? 'var(--up)' : 'var(--down)',
+                                }}
+                              />
                             </div>
                             <span className={tone(r.pl)}>{pctFmt(r.plPct)}</span>
                           </li>
                         ))}
                       </ul>
+
+                      {analysis.rows.length >= 2 && (
+                        <div data-hi="markets:rebalance" data-hi-label="Rebalancing-Rechner">
+                          <span className="eyebrow group">
+                            Rebalancing-Vorschlag (gleichgewichtet je {(100 / analysis.rows.length).toFixed(1).replace('.', ',')} %)
+                          </span>
+                          <ul className="check-list">
+                            {analysis.rows.map((r) => {
+                              const targetVal = analysis.value / analysis.rows.length
+                              const delta = targetVal - r.value
+                              const isBuy = delta > 0
+                              return (
+                                <li key={`reb-${r.id}`} className={Math.abs(delta) < 10 ? 'ok' : 'warn'}>
+                                  <b>{isBuy ? '+' : '−'}</b>
+                                  <span>
+                                    <strong>{r.symbol}</strong> ({r.weight.toFixed(1).replace('.', ',')} %) →{' '}
+                                    <span className={tone(delta)}>
+                                      {isBuy ? 'aufstocken' : 'reduzieren'} um {money(Math.abs(delta))}
+                                    </span>
+                                  </span>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        </div>
+                      )}
 
                       <span className="eyebrow group">Stresstest: Was, wenn der Markt fällt?</span>
                       <SliderField label="Marktrückgang" value={stress} onChange={setStress} min={0} max={60} step={1} suffix="%" />
@@ -4175,6 +4591,29 @@ function App() {
                     <Stat label="Ertrag" value={money(savingsResult.gain)} tn={tone(savingsResult.gain)} />
                   </div>
                   <SavingsChart series={savingsSeries} money={money} />
+                  <div className="chart-card">
+                    <div className="chart-head">
+                      <span className="eyebrow">Sparziel-Tracker</span>
+                      <Input
+                        className="mini"
+                        size="sm"
+                        inputMode="decimal"
+                        aria-label="Sparziel"
+                        value={savingsGoal}
+                        onValueChange={setSavingsGoal}
+                      />
+                    </div>
+                    <Progress value={Math.min(Math.max(0, savingsResult.fv), Math.max(1, num(savingsGoal)))} max={Math.max(1, num(savingsGoal))} aria-label="Fortschritt zum Sparziel" />
+                    <p className="hint" style={{ marginTop: 8 }}>
+                      {goalMonths === null
+                        ? 'Gib oben ein Sparziel ein.'
+                        : goalMonths === 0
+                          ? `Ziel von ${money(num(savingsGoal))} bereits mit dem Startkapital erreicht!`
+                          : !Number.isFinite(goalMonths)
+                            ? 'Mit 0 % Rendite und 0 € Sparrate nicht erreichbar.'
+                            : `Bei dieser Rate erreichst du ${money(num(savingsGoal))} in ca. ${(goalMonths / 12).toFixed(1).replace('.', ',')} Jahren (${goalMonths} Monate).`}
+                    </p>
+                  </div>
                   <p className="hint">Monatliche Verzinsung, Einzahlung am Monatsende, vor Steuern und Gebühren. Keine Prognose.</p>
                 </div>
               )}
@@ -4189,16 +4628,32 @@ function App() {
                     <Field label="Take-Profit Ziel (optional)"><Input  inputMode="decimal" value={risk.tp} onValueChange={(v) => setRisk({ ...risk, tp: v })} /></Field>
                   </div>
                   <div className="stat-row four">
-                    <Stat label="Stückzahl" value={String(riskResult.shares)} />
-                    <Stat label="Positionswert" value={money(riskResult.value)} />
+                    <Stat label="Stückzahl" value={String(riskResult.shares)} sub={riskResult.isLong ? 'Long-Setup' : 'Short-Setup'} />
+                    <Stat
+                      label="Positionswert"
+                      value={money(riskResult.value)}
+                      sub={riskResult.overCapital ? 'Über Kapital!' : `${((riskResult.value / Math.max(1, num(risk.capital))) * 100).toFixed(0)} % Depot`}
+                      tn={riskResult.overCapital ? 'down' : ''}
+                    />
                     <Stat label="Max. Verlust" value={money(riskResult.maxLoss)} tn="down" />
                     <Stat
                       label="CRV / Ziel"
                       value={riskResult.crv > 0 ? `1 : ${riskResult.crv.toFixed(2)}` : '–'}
-                      sub={riskResult.potentialProfit > 0 ? `+${money(riskResult.potentialProfit)}` : 'Take-Profit setzen'}
-                      tn={riskResult.crv >= 2 ? 'up' : ''}
+                      sub={
+                        riskResult.tpInvalid
+                          ? 'Ziel auf falscher Seite'
+                          : riskResult.potentialProfit > 0
+                            ? `+${money(riskResult.potentialProfit)}`
+                            : 'Take-Profit setzen'
+                      }
+                      tn={riskResult.tpInvalid ? 'down' : riskResult.crv >= 2 ? 'up' : ''}
                     />
                   </div>
+                  {riskResult.overCapital && (
+                    <div className="status-banner err" style={{ marginTop: 10 }}>
+                      Hinweis: Der Positionswert liegt über deinem Kapital — das wäre gehebelt. Erhöhe den Stop-Abstand oder reduziere das Risiko.
+                    </div>
+                  )}
                   <p className="hint">Stückzahl = (Kapital × Risiko) ÷ Abstand zwischen Einstieg und Stop, abgerundet.</p>
                 </div>
               )}
@@ -4265,10 +4720,11 @@ function App() {
                       onChange={(v) => {
                         const mins = Number(v)
                         setFocusRunning(false)
+                        focusEndsAtRef.current = null
                         setFocusDurationMin(mins)
                         setFocusLeftSec(mins * 60)
                       }}
-                      options={[15, 25, 45, 60].map((m) => ({ value: String(m), label: `${m} Min` }))}
+                      options={[5, 15, 25, 45, 60].map((m) => ({ value: String(m), label: m === 5 ? '5 Pause' : `${m} Min` }))}
                     />
                     <div className="focus-slider">
                       <Slider
@@ -4279,6 +4735,7 @@ function App() {
                         value={focusDurationMin}
                         onValueChange={(mins) => {
                           setFocusRunning(false)
+                          focusEndsAtRef.current = null
                           setFocusDurationMin(mins)
                           setFocusLeftSec(mins * 60)
                         }}
@@ -4286,9 +4743,19 @@ function App() {
                       <span>{focusDurationMin} Min</span>
                     </div>
                   </div>
-                  <p className="hint nomargin">
-                    Abgeschlossene Runden: <strong>{focusSessions}</strong> · Läuft auch weiter, wenn du den Tab wechselst.
-                  </p>
+                  <div className="studio-item" style={{ width: '100%', maxWidth: 420 }}>
+                    <div className="studio-item-meta">
+                      <strong>Abschluss-Ton</strong>
+                      <span>Sanftes Signal, wenn der Timer abläuft</span>
+                    </div>
+                    <Toggle checked={focusSound} onChange={setFocusSound} label="Timer-Ton aktivieren" />
+                  </div>
+                  <div className="stat-row" style={{ width: '100%', maxWidth: 420 }}>
+                    <Stat flat label="Heute fokussiert" value={`${todayFocusMin} Min`} />
+                    <Stat flat label="Runden gesamt" value={String(focusSessions)} />
+                    <Stat flat label="Status" value={focusRunning ? 'Aktiv' : 'Pausiert'} tn={focusRunning ? 'up' : ''} />
+                  </div>
+                  <p className="hint nomargin">Läuft driftfrei weiter, auch wenn du den Tab wechselst oder das Handy sperrst.</p>
                 </div>
               )}
             </div>
@@ -4306,13 +4773,66 @@ function App() {
                   value={schoolView}
                   onChange={setSchoolView}
                   options={[
-                    { value: 'homework', label: 'Hausaufgaben' },
+                    { value: 'homework', label: 'Aufgaben' },
+                    { value: 'exams', label: 'Prüfungen' },
                     { value: 'grades', label: 'Noten' },
-                    { value: 'cards', label: 'Lernkarten' },
+                    { value: 'cards', label: 'Karten' },
                     { value: 'lexicon', label: 'Lexikon' },
                   ]}
                 />
               </div>
+
+              {schoolView === 'exams' && (
+                <div data-hi="school:exams" data-hi-label="Prüfungs-Countdown">
+                  <form
+                    className="task-form"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (addExam(examForm.subject, examForm.title, examForm.date, examForm.topic)) {
+                        setExamForm((f) => ({ ...f, title: '', date: '', topic: '' }))
+                      }
+                    }}
+                  >
+                    <div className="task-form-row">
+                      <Select aria-label="Fach" items={SUBJECT_ITEMS} value={examForm.subject} onValueChange={(v) => setExamForm((f) => ({ ...f, subject: v }))} />
+                      <Input type="date" size="sm" aria-label="Prüfungsdatum" className="date-input" value={examForm.date} onValueChange={(v) => setExamForm((f) => ({ ...f, date: v }))} />
+                    </div>
+                    <Input placeholder="Prüfung, z. B. 3. Schularbeit" value={examForm.title} onValueChange={(v) => setExamForm((f) => ({ ...f, title: v }))} />
+                    <Input placeholder="Stoff / Thema (optional)" value={examForm.topic} onValueChange={(v) => setExamForm((f) => ({ ...f, topic: v }))} />
+                    <Button type="submit" variant="filled" icon={<PlusIcon />}>Prüfung speichern</Button>
+                  </form>
+                  <ul className="task-list scroll">
+                    {sortedExams.map((ex) => {
+                      const exDue = dueInfo({ due: ex.date, done: false })
+                      return (
+                        <li key={ex.id} className="task-row">
+                          <div className="pos-name">
+                            <strong>{ex.title}</strong>
+                            <span>{ex.subject}{ex.topic ? ` · ${ex.topic}` : ''}</span>
+                          </div>
+                          {exDue && <span className={`due-chip ${exDue.tone}`}>{exDue.label}</span>}
+                          <Button
+                            size="sm"
+                            icon={<SparkIcon size={13} />}
+                            onClick={() =>
+                              sendAi(
+                                `Erstelle mir einen realistischen Lernplan für meine ${ex.subject}-Prüfung „${ex.title}“ am ${ex.date}${ex.topic ? ` (Stoff: ${ex.topic})` : ''}.`,
+                              )
+                            }
+                          >
+                            Lernplan
+                          </Button>
+                          <Menu
+                            aria-label={`Aktionen für ${ex.title}`}
+                            items={[{ label: 'Löschen', icon: <TrashIcon />, destructive: true, onSelect: () => removeExam(ex.id) }]}
+                          />
+                        </li>
+                      )
+                    })}
+                    {sortedExams.length === 0 && <li className="empty">Keine Prüfungen eingetragen.</li>}
+                  </ul>
+                </div>
+              )}
 
               {schoolView === 'homework' && (
                 <div data-hi="school:homework" data-hi-label="Hausaufgaben">
@@ -4419,11 +4939,13 @@ function App() {
                     <SliderField label="Zielschnitt" value={goal.target} onChange={(v) => setGoal((g) => ({ ...g, target: v }))} min={1} max={4} step={0.1} />
                   </div>
                   <div className="goal-result">
-                    {goalResult.need < 1
-                      ? 'Mit der nächsten Note ist dieser Schnitt nicht mehr erreichbar. Dafür brauchst du mehrere gute Noten.'
-                      : goalResult.need >= 5
-                        ? 'Dein Ziel ist schon sicher, selbst mit einer 5.'
-                        : `Du brauchst mindestens eine ${Math.floor(goalResult.need + 1e-9)} (genau ${goalResult.need.toFixed(2).replace('.', ',')}).`}
+                    {goalResult.count === 0
+                      ? `Noch keine Noten in ${goal.subject}. Für einen Schnitt von ${num(goal.target).toFixed(1).replace('.', ',')} brauchst du direkt diese Note.`
+                      : goalResult.need < 1
+                        ? 'Mit der nächsten Note ist dieser Schnitt nicht mehr erreichbar. Dafür brauchst du mehrere gute Noten.'
+                        : goalResult.need >= 5
+                          ? 'Dein Ziel ist schon sicher, selbst mit einer 5.'
+                          : `Du brauchst mindestens eine ${Math.floor(goalResult.need + 1e-9)} (genau ${goalResult.need.toFixed(2).replace('.', ',')}).`}
                     {goalResult.avg !== null && <small>Aktueller Schnitt in {goal.subject}: {fmtAvg(goalResult.avg)}</small>}
                   </div>
                 </div>
@@ -4656,6 +5178,129 @@ function App() {
                   </ul>
                 </>
               )}
+
+              {hwHits.length > 0 && (
+                <>
+                  <span className="eyebrow group">Hausaufgaben · {hwHits.length}</span>
+                  <ul className="result-list">
+                    {hwHits.map((h) => (
+                      <li key={h.id}>
+                        <button
+                          type="button"
+                          className="result-item"
+                          onClick={() => triggerHighlights([{ target: 'school:homework', label: h.title }], { tab: 'School', subview: 'homework' })}
+                        >
+                          <span>{h.title}</span>
+                          <span className="result-type">{h.subject}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+
+              {examHits.length > 0 && (
+                <>
+                  <span className="eyebrow group">Prüfungen · {examHits.length}</span>
+                  <ul className="result-list">
+                    {examHits.map((ex) => (
+                      <li key={ex.id}>
+                        <button
+                          type="button"
+                          className="result-item"
+                          onClick={() => triggerHighlights([{ target: 'school:exams', label: ex.title }], { tab: 'School', subview: 'exams' })}
+                        >
+                          <span>{ex.title} ({ex.date})</span>
+                          <span className="result-type">{ex.subject}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+
+              {cardHits.length > 0 && (
+                <>
+                  <span className="eyebrow group">Lernkarten · {cardHits.length}</span>
+                  <ul className="result-list">
+                    {cardHits.map((c) => (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          className="result-item"
+                          onClick={() => triggerHighlights([{ target: 'school:cards', label: c.front }], { tab: 'School', subview: 'cards' })}
+                        >
+                          <span>{c.front}</span>
+                          <span className="result-type">{c.subject}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+
+              {journalHits.length > 0 && (
+                <>
+                  <span className="eyebrow group">Trade-Journal · {journalHits.length}</span>
+                  <ul className="result-list">
+                    {journalHits.map((j) => (
+                      <li key={j.id}>
+                        <button
+                          type="button"
+                          className="result-item"
+                          onClick={() => triggerHighlights([{ target: 'markets:journal', label: j.symbol }], { tab: 'Markets', subview: 'journal' })}
+                        >
+                          <span>{j.symbol}: {j.reason.slice(0, 60)}</span>
+                          <span className="result-type">Journal</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+
+              {habitHits.length > 0 && (
+                <>
+                  <span className="eyebrow group">Habits · {habitHits.length}</span>
+                  <ul className="result-list">
+                    {habitHits.map((h) => (
+                      <li key={h.id}>
+                        <button
+                          type="button"
+                          className="result-item"
+                          onClick={() => triggerHighlights([{ target: 'home:habits', label: h.title }], { tab: 'Home' })}
+                        >
+                          <span>{h.title}</span>
+                          <span className="result-type">Habit</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+
+              {lexSearchHits.length > 0 && (
+                <>
+                  <span className="eyebrow group">Börsen-Lexikon · {lexSearchHits.length}</span>
+                  <ul className="result-list">
+                    {lexSearchHits.slice(0, 8).map((l) => (
+                      <li key={l.term}>
+                        <button
+                          type="button"
+                          className="result-item"
+                          onClick={() => {
+                            setLexQ(l.term)
+                            triggerHighlights([{ target: 'school:lexicon', label: l.term }], { tab: 'School', subview: 'lexicon' })
+                          }}
+                        >
+                          <span>{l.term}</span>
+                          <span className="result-type">Lexikon</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </div>
           )}
 
@@ -4704,6 +5349,8 @@ function App() {
                       options={[
                         { value: 'all', label: 'Alle' },
                         { value: 'open', label: 'Offen' },
+                        { value: 'today', label: 'Heute' },
+                        { value: 'overdue', label: 'Überfällig' },
                         { value: 'done', label: 'Erledigt' },
                       ]}
                     />
@@ -4790,6 +5437,14 @@ function App() {
                             <Menu
                               aria-label={`Aktionen für ${n.title}`}
                               items={[
+                                {
+                                  label: 'Kopieren',
+                                  icon: <CodeIcon />,
+                                  onSelect: async () => {
+                                    const ok = await copyTextSafe(`${n.title}\n\n${n.body}`)
+                                    notify(ok ? 'Notiz kopiert' : 'Kopieren fehlgeschlagen')
+                                  },
+                                },
                                 { label: 'Bearbeiten', icon: <EditIcon />, onSelect: () => openEditor('note', n.id) },
                                 'separator',
                                 { label: 'Löschen', icon: <TrashIcon />, destructive: true, onSelect: () => removeNote(n.id) },
@@ -4810,6 +5465,7 @@ function App() {
                 <span className="eyebrow">Backup</span>
                 <div className="backup-actions">
                   <Button size="sm" icon={<DownloadIcon />} onClick={exportData}>Export</Button>
+                  <Button size="sm" icon={<CodeIcon />} onClick={copyBackup}>JSON kopieren</Button>
                   <Button size="sm" icon={<UploadIcon />} onClick={() => fileRef.current?.click()}>Import</Button>
                   <input
                     ref={fileRef}
@@ -4969,11 +5625,25 @@ function App() {
                     )}
                     <MessageContent
                       content={m.content}
-                      onCopy={(code) => {
-                        navigator.clipboard?.writeText(code)
-                        notify('Code kopiert')
+                      onCopy={async (code) => {
+                        const ok = await copyTextSafe(code)
+                        notify(ok ? 'Code kopiert' : 'Kopieren fehlgeschlagen')
                       }}
                     />
+                    {m.role === 'assistant' && !m.error && (
+                      <div className="msg-actions">
+                        <button
+                          type="button"
+                          className="code-copy"
+                          onClick={async () => {
+                            const ok = await copyTextSafe(m.content)
+                            notify(ok ? 'Antwort kopiert' : 'Kopieren fehlgeschlagen')
+                          }}
+                        >
+                          Antwort kopieren
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
 
@@ -5258,9 +5928,18 @@ function App() {
             </>
           )}
           {editor?.kind === 'note' && (
-            <Field label="Text">
-              <textarea className="field" rows={7} value={draft.body} onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))} />
-            </Field>
+            <>
+              <Field label="Text">
+                <textarea className="field" rows={7} value={draft.body} onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))} />
+              </Field>
+              <div className="studio-item">
+                <div className="studio-item-meta">
+                  <strong>Auf Home anpinnen</strong>
+                  <span>Zeigt diese Notiz oben auf deinem Dashboard</span>
+                </div>
+                <Toggle checked={draft.pinned} onChange={(v) => setDraft((d) => ({ ...d, pinned: v }))} label="Notiz anpinnen" />
+              </div>
+            </>
           )}
           {editor?.kind === 'position' && (
             <>
@@ -5269,6 +5948,9 @@ function App() {
               </Field>
               <Field label="Kaufkurs">
                 <Input inputMode="decimal" value={draft.buy} onValueChange={(v) => setDraft((d) => ({ ...d, buy: v }))} />
+              </Field>
+              <Field label="Aktueller Kurs">
+                <Input inputMode="decimal" value={draft.price} onValueChange={(v) => setDraft((d) => ({ ...d, price: v }))} />
               </Field>
             </>
           )}
@@ -5424,7 +6106,11 @@ function App() {
           items={items}
           defaultValue="Home"
           value={activeTab}
-          onValueChange={(val) => setActiveTab(val as TabValue)}
+          onValueChange={(val) => {
+            setActiveTab(val as TabValue)
+            setActiveHighlights([])
+            setHighlightDim(false)
+          }}
         />
       </div>
     </div>

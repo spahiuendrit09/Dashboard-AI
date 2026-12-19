@@ -52,6 +52,7 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          rm -rf android/app/src/main/assets/public/assets/aistudio
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
@@ -74,12 +75,13 @@ jobs:
       - name: Determine release tag
         id: meta
         run: |
+          PKG_VER=$(node -p "require('./package.json').version")
           if [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
           elif [ -n "${{ github.event.inputs.version }}" ]; then
             TAG="${{ github.event.inputs.version }}"
           else
-            TAG="v1.0.${{ github.run_number }}"
+            TAG="v${PKG_VER}"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
@@ -94,14 +96,14 @@ jobs:
             Lade `Dashboard-AI.apk` herunter und installiere sie auf deinem Android-Gerät.
             (Falls nötig: „Aus unbekannten Quellen installieren“ erlauben.)
 
-            Alle Bereiche sind enthalten:
-            - **Home** (Dashboard, KPIs, Live-Widgets, Fortschritt, Watchlist, angepinnte Notizen)
-            - **Märkte** (Portfolio, Analyse & Stresstest, Watchlist, Trade-Journal, Finnhub Live-Kurse)
-            - **Tools** (Sparplan-Rechner, Risiko & CRV, Prozentrechner, Fokus-Timer)
-            - **Schule** (Hausaufgaben, Noten & Notenrechner, Lernkarten, Börsen-Lexikon)
-            - **Library** (Aufgaben, Notizen, Backup Export/Import)
-            - **Search & Befehlspalette**
-            - **KI-Agent** (Multi-Provider: Gemini, OpenAI, Claude, Groq, OpenRouter, Lokal; Live-Widgets, UI-Highlighting, Theme & Custom-CSS Studio)
+            ### Neu in ${{ steps.meta.outputs.tag }}
+            - **Habits & Streak-Tracker** auf der Startseite (inkl. Tages-Streak und KI-Steuerung)
+            - **Schule – Prüfungen** mit Countdown, Nächste-Prüfung-Hinweis auf Home und 1-Klick-**Lernplan** über den KI-Agenten
+            - **Märkte** mit Gleichgewichts-**Rebalancing-Vorschlag**, Watchlist-Abstand zum Zielkurs und 1-Klick-Übernahme ins Portfolio
+            - **Tools** mit **Sparziel-Tracker** (Fortschritt & Zeitabschätzung), driftfreiem **Fokus-Timer** (Pause-Preset, Signalton & Tagesminuten)
+            - **Library & Suche**: erweiterte Aufgabenfilter, Notiz/Backup kopieren, globale Suche über Prüfungen, Hausaufgaben, Karten, Journal, Habits & Lexikon
+            - **KI-Agent**: aktualisierte Standardmodelle (Gemini 2.5 Flash / Claude 3.5 Haiku), neue Tools für Prüfungen & Habits sowie Kopier-Button für Antworten
+            - **Bugfixes**: DST-sichere Datumsberechnung, eindeutige Keys im P/L-Chart, Long/Short- & Hebel-Prüfung im Risiko-Rechner, vollständiger Backup-Import, sauberer Highlight-Reset beim Tab-Wechsel, Android-Safe-Area & WebView-Export-Fixes
           files: Dashboard-AI.apk
           draft: false
           prerelease: false
