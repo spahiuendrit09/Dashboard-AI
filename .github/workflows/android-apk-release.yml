@@ -158,12 +158,10 @@ jobs:
             **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
 
             ### Highlights
-            - **Optimus Sprachassistent & „Hey Optimus“**: Zero-Token-Steuerung für Highlights, Navigation, Live-Antworten, Budget, Wasser-Tracker, Fokus-Timer & Musik — die KI wird nur bei externen Fragen genutzt
-            - **Budget-Tracker & Umrechner (lazy-loaded)**: Neue Tools unter *Tools → Budget* (Einnahmen, Ausgaben, Kategorien, Monatslimit, Backup) und *Tools → Umrechner* (Rabatt & Trinkgeld, Einheiten, AT-Noten & 15-Punkte-System)
-            - **Anpassbare Home- & Android-Widgets**: Neue *Budget*- und *Wasser-Tracker*-Widgets auf *Home* plus natives Android-Startbildschirm-Widget für Optimus
-            - **Fokus-Sperre & native Benachrichtigungen**: Vollbild-Sperrmodus im Fokus-Timer (Wake Lock, Zurück-Schutz, 3-Sek.-Halten zum Entsperren) und Erinnerungen für Kalender, Prüfungen, Hausaufgaben & Fokus
-            - **Flüssige 60-fps-Handy-Performance**: Memoisierte Widgets, verzögert gebündelte native Benachrichtigungs-Updates, erweiterter Lite-Modus & `content-visibility` für ruckelfreies Scrollen
-            - **Mehrbenutzer-Profile, Stundenplan & privater MP3-Player**: Strikte Profil-Trennung mit optionaler PIN-Sperre, Mo–Fr-Stundenplan, Kalender, Lern-Werkstatt & lokaler Musik-Player
+            - **Nativer Android-Sprachassistent (Mikrofon-Fix)**: Neues natives `OptimusVoice`-Plugin (Android `SpeechRecognizer`) + WebView-Audio-Freigabe + Android-11+-Sichtbarkeit — Sprachsteuerung & „Hey Optimus“ funktionieren jetzt zuverlässig auf dem Handy
+            - **Liquid-Glass Widgets für den Android-Startbildschirm**: Neue transparente Glas-Karten (mit chromatischem Rand & Specular-Gloss) direkt am Handy-Startbildschirm für **Optimus**, **Musik-Player** (Play/Pause & Skip), **Kalender** (nächste 3 Einträge) & **Marktkurs** (Depotwert, Tagesänderung & Ticker) — live aus der App synchronisiert
+            - **UI-Fixes (Tabs & Abstand)**: Verrutschte `SegmentedControl`-Thumbs in Einstellungen, Märkte & Tools behoben; 5+ Tabs als saubere umbrechende Pills ohne Abschneiden; größerer Abstand über der TabBar
+            - **Flüssigere 60-fps-Handy-Performance**: Der *Leicht*-Modus deaktiviert teure gestapelte `backdrop-filter`-Durchläufe auf Karten, Feldern, Sheets & TabBar
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

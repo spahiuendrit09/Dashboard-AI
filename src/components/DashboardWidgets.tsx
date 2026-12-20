@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ArrowDown, ArrowUp, Calendar, Droplets, GraduationCap, Lock, Mic, Music2, Pause, Play, RotateCcw, SkipForward, SlidersHorizontal, Timer, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowUp, Calendar, Droplets, GraduationCap, Lock, Mic, Music2, Pause, Play, RotateCcw, SkipForward, SlidersHorizontal, Sparkles, Timer, TrendingUp, Wallet } from 'lucide-react'
 import { Button, Glass, Modal, Switch } from 'glisse'
 import { formatClock, timerStore, useTimerMeta, useTimerRemaining } from '../store/timerStore'
 import { audioStore, useAudioState } from '../store/audioStore'
@@ -10,6 +10,8 @@ export const DEFAULT_HOME_WIDGETS: DashboardWidgetId[] = [
   'optimus_bar',
   'focus_mini',
   'next_lesson',
+  'calendar_mini',
+  'market_mini',
   'budget_mini',
   'water_mini',
   'quick_tasks',
@@ -21,6 +23,8 @@ export const WIDGET_META: Record<DashboardWidgetId, { title: string; desc: strin
   focus_mini: { title: 'Fokus-Timer & Sperre', desc: 'Live-Countdown, Start/Pause & Bildschirmsperre' },
   next_lesson: { title: 'Nächste Stunde', desc: 'Aktuelle oder nächste Stunde aus dem Plan' },
   next_event: { title: 'Nächster Termin', desc: 'Zeigt deinen nächsten Kalender-Eintrag' },
+  calendar_mini: { title: 'Kalender-Widget', desc: 'Die nächsten 3 Termine, Prüfungen & Hausaufgaben', wide: true },
+  market_mini: { title: 'Marktkurs-Widget', desc: 'Depotwert, Tagesänderung & Top-Ticker auf einen Blick', wide: true },
   quick_tasks: { title: 'Top-Aufgaben', desc: 'Direkt auf dem Startbildschirm abhaken', wide: true },
   grades_avg: { title: 'Notenschnitt', desc: 'Aktueller Ø Schnitt & offene Hausaufgaben' },
   music_mini: { title: 'Musik-Widget', desc: 'Aktueller Song mit Play, Pause & Skip', wide: true },
@@ -33,6 +37,8 @@ export const ALL_WIDGET_IDS: DashboardWidgetId[] = [
   'focus_mini',
   'next_lesson',
   'next_event',
+  'calendar_mini',
+  'market_mini',
   'grades_avg',
   'budget_mini',
   'water_mini',
@@ -146,6 +152,15 @@ export interface DashboardWidgetsProps {
   liveLesson: { current: TimetableLesson | null; next: TimetableLesson | null } | null
   nextEvent: { title: string; dateLabel: string; time?: string } | null
   openTasks: Task[]
+  calendarItems: { title: string; dateLabel: string; time?: string }[]
+  marketSummary: {
+    value: number
+    day: number
+    dayPct: number
+    pl: number
+    plPct: number
+    tickers: { symbol: string; price: number; pct: number }[]
+  }
   overallAvg: number | null
   openHwCount: number
   budgetLeft: number
@@ -159,6 +174,7 @@ export interface DashboardWidgetsProps {
   onLockFocus: () => void
   onOpenTimetable: () => void
   onOpenCalendar: () => void
+  onOpenMarkets: () => void
   onOpenGrades: () => void
   onOpenMusic: () => void
   onOpenBudget: () => void
@@ -174,6 +190,8 @@ export const DashboardWidgets = memo(function DashboardWidgets({
   liveLesson,
   nextEvent,
   openTasks,
+  calendarItems,
+  marketSummary,
   overallAvg,
   openHwCount,
   budgetLeft,
@@ -187,6 +205,7 @@ export const DashboardWidgets = memo(function DashboardWidgets({
   onLockFocus,
   onOpenTimetable,
   onOpenCalendar,
+  onOpenMarkets,
   onOpenGrades,
   onOpenMusic,
   onOpenBudget,
@@ -381,6 +400,67 @@ export const DashboardWidgets = memo(function DashboardWidgets({
             )
           }
 
+          if (id === 'calendar_mini') {
+            return (
+              <Glass key={id} className="dw-card is-wide">
+                <div className="dw-head">
+                  <span className="dw-label"><Calendar size={14} /> Kalender</span>
+                  <button type="button" className="dw-link" onClick={onOpenCalendar}>Öffnen</button>
+                </div>
+                <div className="dw-cal-mini">
+                  {calendarItems.length === 0 ? (
+                    <span className="dw-sub">Keine anstehenden Termine in den nächsten 7 Tagen.</span>
+                  ) : (
+                    <ul className="dw-cal-list">
+                      {calendarItems.slice(0, 3).map((ev, idx) => (
+                        <li key={`${ev.title}-${idx}`} className="dw-cal-row" onClick={onOpenCalendar}>
+                          <strong>{ev.title}</strong>
+                          <span>{ev.dateLabel}{ev.time ? ` · ${ev.time}` : ''}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </Glass>
+            )
+          }
+
+          if (id === 'market_mini') {
+            const fmtM = (n: number) =>
+              new Intl.NumberFormat('de-AT', { style: 'currency', currency, maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 }).format(n)
+            return (
+              <Glass key={id} className="dw-card is-wide">
+                <div className="dw-head">
+                  <span className="dw-label"><TrendingUp size={14} /> Marktkurs</span>
+                  <button type="button" className="dw-link" onClick={onOpenMarkets}>Märkte</button>
+                </div>
+                <div className="dw-market-grid" onClick={onOpenMarkets}>
+                  <div className="dw-market-stat">
+                    <span>Depotwert</span>
+                    <strong>{fmtM(marketSummary.value)}</strong>
+                  </div>
+                  <div className="dw-market-stat">
+                    <span>Heute</span>
+                    <strong className={marketSummary.day >= 0 ? 'up' : 'down'}>
+                      {marketSummary.day >= 0 ? '+' : ''}{marketSummary.dayPct.toFixed(2).replace('.', ',')} %
+                    </strong>
+                  </div>
+                </div>
+                {marketSummary.tickers.length > 0 ? (
+                  <div className="dw-market-tickers">
+                    {marketSummary.tickers.slice(0, 4).map((t) => (
+                      <span key={t.symbol} className={`dw-ticker-chip ${t.pct >= 0 ? 'up' : 'down'}`}>
+                        {t.symbol} {t.pct >= 0 ? '+' : ''}{t.pct.toFixed(1)}%
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="dw-sub">Tippe, um Positionen oder Watchlist anzulegen.</span>
+                )}
+              </Glass>
+            )
+          }
+
           return null
         })}
       </div>
@@ -474,9 +554,16 @@ export function WidgetManagerModal({
             </div>
           )
         })}
-        <p className="hint nomargin">
-          Tipp: Auf dem Android-Startbildschirm kannst du zusätzlich das native <strong>Optimus Widget</strong> hinzufügen (lange auf den Home-Screen tippen → Widgets).
-        </p>
+        <div className="dw-android-box">
+          <strong><Sparkles size={13} style={{ verticalAlign: -2 }} /> Liquid-Glass Widgets für deinen Handy-Startbildschirm</strong>
+          <span>Halte deinen Android-Startbildschirm lange gedrückt → <strong>Widgets</strong> → <strong>Dashboard AI</strong>. Alle Karten nutzen das transparente Liquid-Glass-Design:</span>
+          <div className="dw-android-chips">
+            <span className="dw-android-chip">Optimus</span>
+            <span className="dw-android-chip">Musik-Player</span>
+            <span className="dw-android-chip">Kalender</span>
+            <span className="dw-android-chip">Marktkurs</span>
+          </div>
+        </div>
       </div>
     </Modal>
   )

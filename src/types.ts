@@ -153,6 +153,8 @@ export type DashboardWidgetId =
   | 'focus_mini'
   | 'next_lesson'
   | 'next_event'
+  | 'calendar_mini'
+  | 'market_mini'
   | 'quick_tasks'
   | 'grades_avg'
   | 'music_mini'

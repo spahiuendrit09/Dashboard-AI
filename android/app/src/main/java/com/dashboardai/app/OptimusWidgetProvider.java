@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.widget.RemoteViews;
 
 public class OptimusWidgetProvider extends AppWidgetProvider {
@@ -17,13 +18,16 @@ public class OptimusWidgetProvider extends AppWidgetProvider {
     }
 
     static void updateWidget(Context context, AppWidgetManager manager, int widgetId) {
+        SharedPreferences prefs = context.getSharedPreferences(WidgetBridgePlugin.PREFS_NAME, Context.MODE_PRIVATE);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.optimus_widget);
+        views.setTextViewText(R.id.optimus_widget_sub, prefs.getString("optimus_sub", "Dashboard · Kalender · Fokus"));
 
         Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.putExtra("widget_action", "open_optimus");
         openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 context,
-                widgetId,
+                100 + widgetId,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );

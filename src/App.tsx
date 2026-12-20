@@ -44,7 +44,7 @@ import { FocusLockScreen } from './components/FocusLockScreen'
 import { DashboardWidgets, DEFAULT_HOME_WIDGETS, WidgetManagerModal } from './components/DashboardWidgets'
 import type { CalView } from './components/CalendarTab'
 import { timerStore } from './store/timerStore'
-import { audioStore, FOCUS_SOUNDS } from './store/audioStore'
+import { audioStore, FOCUS_SOUNDS, useAudioState } from './store/audioStore'
 import { profileStorageKey, useProfileState } from './store/profileStore'
 import { setActiveMusicProfile } from './utils/musicDb'
 import { hapticError, hapticSuccess, hapticTap, setHapticsEnabled } from './utils/haptics'
@@ -64,6 +64,7 @@ import {
   sendInstantNotification,
   syncScheduledNotifications,
 } from './utils/notifications'
+import { consumePendingWidgetAction, syncAndroidHomeWidgets } from './utils/widgetBridge'
 import { addDaysYmd, daysUntilYmd, parseYmdUtc, useDebouncedStored } from './utils/storage'
 import type {
   BudgetEntry,
@@ -1490,7 +1491,8 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
   return <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />
 }
 
-/** Glisse-SegmentedControl mit der alten Schnittstelle. */
+/** Glisse-SegmentedControl für 2–4 Optionen; kompakte wrapping Pill-Tabs für 5+ Optionen
+ *  (verhindert abgeschnittene Tabs & verrutschte Auswahl-Thumbs auf schmalen Handy-Displays). */
 function Segmented<T extends string>({
   value,
   options,
@@ -1502,7 +1504,84 @@ function Segmented<T extends string>({
   onChange: (v: T) => void
   size?: 'sm' | 'md' | 'lg'
 }) {
+  if (options.length >= 5) {
+    return (
+      <div className="pill-tabs" role="tablist">
+        {options.map((opt) => {
+          const active = opt.value === value
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`pill-tab-btn${active ? ' is-active' : ''}`}
+              onClick={() => {
+                hapticTap()
+                onChange(opt.value)
+              }}
+            >
+              {opt.label}
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
   return <SegmentedControl size={size} items={options} value={value} onValueChange={(v) => onChange(v as T)} />
+}
+
+/** Isolierter Synchronisierer für native Android-Startbildschirm-Widgets (keine App-Re-Renders bei Musik-Ticks). */
+function AndroidWidgetSync({
+  optimusSub,
+  calHeader,
+  calLines,
+  marketValue,
+  marketChange,
+  marketUp,
+  marketTickers,
+}: {
+  optimusSub: string
+  calHeader: string
+  calLines: string[]
+  marketValue: string
+  marketChange: string
+  marketUp: boolean
+  marketTickers: string
+}) {
+  const audio = useAudioState()
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void syncAndroidHomeWidgets({
+        optimusSub,
+        musicTitle: audio.currentTrack?.title || 'Kein Titel aktiv',
+        musicArtist: audio.currentTrack?.artist || audio.currentTrack?.folder || 'Tippen zum Öffnen',
+        musicPlaying: audio.trackPlaying,
+        calHeader,
+        calLine1: calLines[0] || 'Keine Termine geplant',
+        calLine2: calLines[1] || '',
+        calLine3: calLines[2] || '',
+        marketValue,
+        marketChange,
+        marketUp,
+        marketTickers,
+      })
+    }, 1200)
+    return () => window.clearTimeout(id)
+  }, [
+    optimusSub,
+    audio.currentTrack?.title,
+    audio.currentTrack?.artist,
+    audio.currentTrack?.folder,
+    audio.trackPlaying,
+    calHeader,
+    calLines,
+    marketValue,
+    marketChange,
+    marketUp,
+    marketTickers,
+  ])
+  return null
 }
 
 /** Karte aus echtem Glisse-Glas. `plain` für Inhalte, die nicht durchscheinen sollen (iframes). */
@@ -1907,6 +1986,36 @@ function WorkspaceApp({
     [settings.notifications],
   )
   const activeHomeWidgets: DashboardWidgetId[] = settings.homeWidgets ?? DEFAULT_HOME_WIDGETS
+
+  // Deep-Link-Aktionen von nativen Android-Startbildschirm-Widgets verarbeiten
+  useEffect(() => {
+    const handleAction = (action: string) => {
+      if (!action) return
+      if (action === 'open_optimus') {
+        setAiOpen(true)
+        setAiView('chat')
+      } else if (action === 'open_music') {
+        setActiveTab('Music')
+      } else if (action === 'open_calendar') {
+        setLibView('calendar')
+        setActiveTab('Library')
+      } else if (action === 'open_markets') {
+        setMarketView('portfolio')
+        setActiveTab('Markets')
+      } else if (action === 'music_toggle') {
+        audioStore.toggleTrackPlay()
+      } else if (action === 'music_next') {
+        audioStore.nextTrack()
+      }
+    }
+    const listener = (ev: Event) => {
+      const detail = (ev as CustomEvent<string>).detail
+      handleAction(detail)
+    }
+    window.addEventListener('optimus-widget-action', listener)
+    void consumePendingWidgetAction().then(handleAction)
+    return () => window.removeEventListener('optimus-widget-action', listener)
+  }, [])
 
   // Native Android Kalender-/Prüfungs-/HA-Benachrichtigungen debounced synchron halten (kein Bridge-Lag beim schnellen Tippen)
   useEffect(() => {
@@ -3689,6 +3798,54 @@ function WorkspaceApp({
       .slice(0, 5)
   }, [calendarEvents, exams, homework, tasks, todayYmd])
 
+  const widgetCalendarItems = useMemo(
+    () =>
+      upcomingWeekItems.slice(0, 3).map((item) => ({
+        title: item.title,
+        dateLabel:
+          item.date === todayYmd
+            ? 'Heute'
+            : item.date.split('-').reverse().slice(0, 2).join('.') + '.',
+        time: item.time,
+      })),
+    [upcomingWeekItems, todayYmd],
+  )
+  const widgetMarketSummary = useMemo(() => {
+    const posTickers = positions.map((p) => ({
+      symbol: p.symbol,
+      price: p.price,
+      pct: p.prev > 0 ? ((p.price - p.prev) / p.prev) * 100 : 0,
+    }))
+    const watchTickers = watch
+      .filter((w) => !positions.some((p) => p.symbol === w.symbol))
+      .map((w) => ({
+        symbol: w.symbol,
+        price: w.price,
+        pct: w.prev > 0 ? ((w.price - w.prev) / w.prev) * 100 : 0,
+      }))
+    return {
+      value: totals.value,
+      day: totals.day,
+      dayPct: totals.dayPct,
+      pl: totals.pl,
+      plPct: totals.plPct,
+      tickers: [...posTickers, ...watchTickers].slice(0, 4),
+    }
+  }, [positions, watch, totals])
+  const widgetCalLines = useMemo(
+    () => widgetCalendarItems.map((it) => `${it.dateLabel}${it.time ? ` ${it.time}` : ''} · ${it.title}`),
+    [widgetCalendarItems],
+  )
+  const widgetMarketTickersText = useMemo(
+    () =>
+      widgetMarketSummary.tickers.length
+        ? widgetMarketSummary.tickers
+            .map((t) => `${t.symbol} ${t.pct >= 0 ? '+' : ''}${t.pct.toFixed(1)}%`)
+            .join('  ·  ')
+        : 'Noch keine Positionen',
+    [widgetMarketSummary.tickers],
+  )
+
   const liveLessonInfo = useMemo(() => {
     const d = new Date()
     const g = d.getDay()
@@ -4191,17 +4348,9 @@ function WorkspaceApp({
                 activeWidgets={activeHomeWidgets}
                 wakeWordOn={Boolean(settings.wakeWord)}
                 liveLesson={liveLessonInfo}
-                nextEvent={
-                  upcomingWeekItems[0]
-                    ? {
-                        title: upcomingWeekItems[0].title,
-                        dateLabel: upcomingWeekItems[0].date === todayYmd
-                          ? 'Heute'
-                          : upcomingWeekItems[0].date.split('-').reverse().slice(0, 2).join('.') + '.',
-                        time: upcomingWeekItems[0].time,
-                      }
-                    : null
-                }
+                nextEvent={widgetCalendarItems[0] ?? null}
+                calendarItems={widgetCalendarItems}
+                marketSummary={widgetMarketSummary}
                 openTasks={openTasksList}
                 overallAvg={overallAvg}
                 openHwCount={openHw}
@@ -4230,6 +4379,10 @@ function WorkspaceApp({
                   setActiveTab('Library')
                 }}
                 onOpenCalendar={() => openLibrary('calendar')}
+                onOpenMarkets={() => {
+                  setMarketView('portfolio')
+                  setActiveTab('Markets')
+                }}
                 onOpenGrades={() => {
                   setSchoolView('grades')
                   setActiveTab('School')
@@ -6560,6 +6713,16 @@ function WorkspaceApp({
         open={focusLocked}
         goals={focusGoals}
         onUnlock={() => setFocusLocked(false)}
+      />
+
+      <AndroidWidgetSync
+        optimusSub={`${open} offene Aufgaben · ${openHw} HA`}
+        calHeader={`Kalender · ${today.split(',')[0] || today}`}
+        calLines={widgetCalLines}
+        marketValue={positions.length ? money(totals.value) : '–'}
+        marketChange={positions.length ? `Heute ${totals.day >= 0 ? '+' : ''}${totals.dayPct.toFixed(2).replace('.', ',')} %` : 'Märkte öffnen'}
+        marketUp={totals.day >= 0}
+        marketTickers={widgetMarketTickersText}
       />
 
       <div className="tabbar-dock">

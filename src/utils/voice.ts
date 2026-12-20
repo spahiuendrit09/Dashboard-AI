@@ -1,4 +1,23 @@
-/** Browser / Android WebView Sprachsteuerung (STT), „Hey Optimus“ Wake-Word & Sprachausgabe (TTS). */
+/** Browser / Native Android (OptimusVoice) Sprachsteuerung (STT), „Hey Optimus“ Wake-Word & Sprachausgabe (TTS). */
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+interface OptimusVoiceNativePlugin {
+  isAvailable(): Promise<{ available: boolean; permission: 'granted' | 'denied' | 'prompt' }>
+  ensurePermission(): Promise<{ granted: boolean }>
+  startListening(options: { lang: string }): Promise<void>
+  stopListening(): Promise<void>
+  cancelListening(): Promise<void>
+  addListener(eventName: 'voicePartial', listener: (data: { text: string }) => void): Promise<{ remove: () => Promise<void> }>
+  addListener(eventName: 'voiceFinal', listener: (data: { text: string }) => void): Promise<{ remove: () => Promise<void> }>
+  addListener(eventName: 'voiceError', listener: (data: { code: string; message: string }) => void): Promise<{ remove: () => Promise<void> }>
+  addListener(eventName: 'voiceEnd', listener: () => void): Promise<{ remove: () => Promise<void> }>
+}
+
+const OptimusVoiceNative = registerPlugin<OptimusVoiceNativePlugin>('OptimusVoice')
+
+function isNativeAndroid(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+}
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string
@@ -46,7 +65,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 }
 
 export function isSpeechRecognitionSupported(): boolean {
-  return getSpeechRecognitionCtor() !== null
+  return isNativeAndroid() || getSpeechRecognitionCtor() !== null
 }
 
 export function isSpeechSynthesisSupported(): boolean {
@@ -89,7 +108,75 @@ export interface VoiceListenOptions {
   onEnd?: () => void
 }
 
+function startNativeAndroidListening(opts: VoiceListenOptions): () => void {
+  let active = true
+  let delivered = false
+  const handles: { remove: () => Promise<void> }[] = []
+
+  const cleanup = () => {
+    while (handles.length) {
+      const h = handles.pop()
+      h?.remove().catch(() => {})
+    }
+  }
+
+  const run = async () => {
+    try {
+      const p1 = await OptimusVoiceNative.addListener('voicePartial', (data) => {
+        if (!active || !data?.text) return
+        opts.onInterim?.(data.text)
+      })
+      const p2 = await OptimusVoiceNative.addListener('voiceFinal', (data) => {
+        if (!active || delivered) return
+        const txt = (data?.text ?? '').trim()
+        if (txt) {
+          delivered = true
+          opts.onFinal(txt)
+        }
+      })
+      const p3 = await OptimusVoiceNative.addListener('voiceError', (data) => {
+        if (!active) return
+        opts.onError?.(data?.message || 'Spracherkennung fehlgeschlagen.')
+      })
+      const p4 = await OptimusVoiceNative.addListener('voiceEnd', () => {
+        if (!active) return
+        active = false
+        cleanup()
+        opts.onEnd?.()
+      })
+      handles.push(p1, p2, p3, p4)
+
+      if (!active) {
+        cleanup()
+        return
+      }
+      await OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE' })
+    } catch (e) {
+      if (!active) return
+      active = false
+      cleanup()
+      const msg = e instanceof Error && e.message ? e.message : 'Mikrofon konnte nicht gestartet werden.'
+      opts.onError?.(msg)
+      opts.onEnd?.()
+    }
+  }
+
+  void run()
+
+  return () => {
+    if (!active) return
+    active = false
+    OptimusVoiceNative.stopListening().catch(() => {})
+    window.setTimeout(() => cleanup(), 250)
+  }
+}
+
 export function startVoiceListening(opts: VoiceListenOptions): (() => void) | null {
+  // Auf Android immer den nativen SpeechRecognizer verwenden (umgeht WebView-Blockaden!)
+  if (isNativeAndroid()) {
+    return startNativeAndroidListening(opts)
+  }
+
   const Ctor = getSpeechRecognitionCtor()
   if (!Ctor) {
     opts.onError?.('Spracherkennung wird auf diesem Gerät nicht unterstützt.')
@@ -182,10 +269,94 @@ const WAKE_REGEX = /\b(?:hey|hi|hallo|ok|okay|he|ey)?\s*optimus\b[,:;.!?]?\s*(.*
 
 /**
  * Kontinuierlicher „Hey Optimus“-Zuhör-Modus (aktiv, solange die App geöffnet ist).
- * Erkennt sowohl „Hey Optimus“ (startet danach Spracheingabe) als auch
- * „Hey Optimus, öffne den Kalender“ (führt den Befehl sofort aus).
+ * Auf Android nutzt er das native OptimusVoice-Plugin; im Browser Web Speech API.
  */
 export function startWakeWordListener(opts: WakeWordOptions): (() => void) | null {
+  if (isNativeAndroid()) {
+    let stopped = false
+    let permissionBlocked = false
+    let restartTimer: number | null = null
+    let lastTriggerAt = 0
+    const handles: { remove: () => Promise<void> }[] = []
+
+    const clearTimer = () => {
+      if (restartTimer !== null) {
+        window.clearTimeout(restartTimer)
+        restartTimer = null
+      }
+    }
+    const cleanup = () => {
+      while (handles.length) {
+        const h = handles.pop()
+        h?.remove().catch(() => {})
+      }
+    }
+    const schedule = (delayMs: number) => {
+      if (stopped || permissionBlocked) return
+      clearTimer()
+      restartTimer = window.setTimeout(() => {
+        if (!stopped && !permissionBlocked) {
+          OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE' }).catch(() => schedule(2000))
+        }
+      }, delayMs)
+    }
+
+    const handleText = (text: string, isFinal: boolean) => {
+      if (stopped) return
+      const m = text.match(WAKE_REGEX)
+      if (!m) return
+      const trailing = (m[1] ?? '').trim()
+      if (trailing.length > 0 && !isFinal) return
+      const now = Date.now()
+      if (now - lastTriggerAt < 2200) return
+      lastTriggerAt = now
+      stopped = true
+      clearTimer()
+      cleanup()
+      OptimusVoiceNative.cancelListening().catch(() => {})
+      opts.onWake(trailing)
+    }
+
+    const setup = async () => {
+      try {
+        const perm = await OptimusVoiceNative.ensurePermission()
+        if (stopped) return
+        if (!perm.granted) {
+          permissionBlocked = true
+          opts.onError?.('Mikrofon-Berechtigung fehlt – „Hey Optimus“ wurde pausiert.')
+          return
+        }
+        const p1 = await OptimusVoiceNative.addListener('voicePartial', (d) => handleText(d?.text ?? '', false))
+        const p2 = await OptimusVoiceNative.addListener('voiceFinal', (d) => handleText(d?.text ?? '', true))
+        const p3 = await OptimusVoiceNative.addListener('voiceError', (d) => {
+          if (stopped) return
+          if (d?.code === 'not-allowed') {
+            permissionBlocked = true
+            opts.onError?.(d.message)
+          } else {
+            schedule(d?.code === 'no-speech' ? 900 : 2000)
+          }
+        })
+        const p4 = await OptimusVoiceNative.addListener('voiceEnd', () => {
+          if (!stopped && !permissionBlocked) schedule(750)
+        })
+        handles.push(p1, p2, p3, p4)
+        if (!stopped) await OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE' })
+      } catch {
+        if (!stopped) schedule(2200)
+      }
+    }
+
+    void setup()
+
+    return () => {
+      stopped = true
+      clearTimer()
+      cleanup()
+      OptimusVoiceNative.cancelListening().catch(() => {})
+    }
+  }
+
   const Ctor = getSpeechRecognitionCtor()
   if (!Ctor) return null
 
@@ -244,7 +415,6 @@ export function startWakeWordListener(opts: WakeWordOptions): (() => void) | nul
       const now = Date.now()
       if (now - lastTriggerAt < 2200) return
 
-      // Bei „Hey Optimus, <Befehl>“ kurz warten, bis der Satz abgeschlossen ist (final)
       if (trailing.length > 0 && !isFinal) return
 
       lastTriggerAt = now

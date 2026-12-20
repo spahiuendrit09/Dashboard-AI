@@ -1,0 +1,49 @@
+package com.dashboardai.app;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.view.View;
+import android.widget.RemoteViews;
+
+public class CalendarWidgetProvider extends AppWidgetProvider {
+
+    @Override
+    public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        for (int appWidgetId : appWidgetIds) {
+            updateWidget(context, appWidgetManager, appWidgetId);
+        }
+    }
+
+    static void updateWidget(Context context, AppWidgetManager manager, int widgetId) {
+        SharedPreferences prefs = context.getSharedPreferences(WidgetBridgePlugin.PREFS_NAME, Context.MODE_PRIVATE);
+        String header = prefs.getString("cal_header", "Kalender");
+        String l1 = prefs.getString("cal_line1", "Keine Termine geplant");
+        String l2 = prefs.getString("cal_line2", "");
+        String l3 = prefs.getString("cal_line3", "");
+
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.calendar_widget);
+        views.setTextViewText(R.id.cal_widget_header, header);
+        views.setTextViewText(R.id.cal_widget_line1, l1);
+        views.setTextViewText(R.id.cal_widget_line2, l2);
+        views.setViewVisibility(R.id.cal_widget_line2, l2.isEmpty() ? View.GONE : View.VISIBLE);
+        views.setTextViewText(R.id.cal_widget_line3, l3);
+        views.setViewVisibility(R.id.cal_widget_line3, l3.isEmpty() ? View.GONE : View.VISIBLE);
+
+        Intent openIntent = new Intent(context, MainActivity.class);
+        openIntent.putExtra("widget_action", "open_calendar");
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                context,
+                500 + widgetId,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        views.setOnClickPendingIntent(R.id.cal_widget_root, pendingIntent);
+        manager.updateAppWidget(widgetId, views);
+    }
+}

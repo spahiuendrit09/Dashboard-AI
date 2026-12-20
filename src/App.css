@@ -1490,19 +1490,39 @@ textarea.field { background: rgba(255, 255, 255, 0.06); }
     #0a0820;
 }
 
-/* Leicht: flüssige 60fps auf Android (kein gestapeltes backdrop-filter auf Karten).
-   NIE alle .lg-glass überschreiben, damit die echte Auswahl-Linse von TabBar &
-   Segmented-Control sauber funktioniert und gestochen scharf bleibt. */
+/* Leicht: echte 60fps auf Android WebView — entfernt teure SVG-feDisplacementMap-
+   & gestapelte backdrop-filter-Durchläufe auf Karten, Feldern, Sheets & TabBar. */
 .fx-lite :is(.bento-card, .stat-tile, .study-card, .toast, .dw-card):not(.is-plain, .is-flat) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background: rgba(24, 18, 52, 0.78);
+  background: rgba(24, 18, 52, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 20px rgba(0, 0, 0, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px rgba(0, 0, 0, 0.24);
+}
+.fx-lite :is(.lg-input, .lg-select, .lg-button, .lg-tab-bar-glass, .lg-sheet, .lg-modal, .lg-dialog, .lg-menu, .top-tools).lg-glass,
+.fx-lite .lg-glass:not(.bento-card):not(.stat-tile):not(.study-card):not(.dw-card):not(.toast) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.fx-lite .lg-tab-bar > .lg-tab-bar-glass {
+  background: rgba(22, 18, 46, 0.9) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+.fx-lite .lg-segmented > .lg-tab-bar-glass {
+  background: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14) !important;
+}
+.fx-lite .lg-slider-thumb {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+}
+.fx-lite .lg-slider-track {
+  box-shadow: none !important;
 }
 .fx-lite .glass-panel {
-  background: rgba(12, 9, 30, 0.72);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: rgba(12, 9, 30, 0.8);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 .fx-lite .panel-title { text-shadow: none; }
 .fx-lite .pill-badge::before,
@@ -1512,10 +1532,10 @@ textarea.field { background: rgba(255, 255, 255, 0.06); }
 .fx-lite .ring,
 .fx-lite .focus-ring,
 .fx-lite .focus-lock-ring { box-shadow: none; }
-.fx-lite .ai-panel { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(18, 14, 36, 0.96); }
-.fx-lite .hi-dismiss { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(18, 14, 36, 0.95); }
+.fx-lite .ai-panel { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(18, 14, 36, 0.97); }
+.fx-lite .hi-dismiss { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(18, 14, 36, 0.96); }
 .fx-lite .tab-content, .fx-lite .task-row, .fx-lite .pos-row, .fx-lite .note-card, .fx-lite .msg { animation: none; }
-.fx-lite .mini-player { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(18, 14, 36, 0.95); }
+.fx-lite .mini-player { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(18, 14, 36, 0.96); }
 .fx-lite .dw-card,
 .fx-lite .stat-tile,
 .fx-lite .task-row,
@@ -1678,6 +1698,22 @@ textarea.field { background: rgba(255, 255, 255, 0.06); }
   overflow-x: hidden;
   box-sizing: border-box;
 }
+/* Fix glisse SegmentedControl: Track und Tabs bleiben exakt gleich breit,
+   damit der Auswahl-Thumb in Sheets, Grids & schmalen Handy-Screens nie verrutscht. */
+.lg-segmented {
+  width: fit-content;
+  max-width: 100%;
+  justify-self: start;
+  align-self: start;
+  flex: 0 0 auto;
+}
+.labeled > .lg-segmented,
+.sheet-body .lg-segmented,
+.lib-top > .lg-segmented,
+.focus-phase-wrap .lg-segmented {
+  width: fit-content;
+  justify-self: start;
+}
 .lib-top > .lg-segmented,
 .focus-phase-wrap .lg-segmented,
 .scroll-seg {
@@ -1689,6 +1725,46 @@ textarea.field { background: rgba(255, 255, 255, 0.06); }
 .focus-phase-wrap .lg-segmented::-webkit-scrollbar,
 .scroll-seg::-webkit-scrollbar {
   display: none;
+}
+@media (max-width: 480px) {
+  .lg-segmented {
+    --lg-tab-width: 78px;
+  }
+}
+
+/* Kompakte, umbrechende Tab-Pills für 5+ Ansichten (Tools, Märkte, Schule):
+   alle Tabs sofort sichtbar ohne Abschneiden oder verrutschten Thumb. */
+.pill-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+}
+.pill-tab-btn {
+  flex: 1 1 auto;
+  min-width: fit-content;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.pill-tab-btn:active {
+  transform: scale(0.96);
+}
+.pill-tab-btn.is-active {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 /* Glisse TabBar: passt exakt auf schmale Android-Displays (Galaxy A36),
@@ -2690,7 +2766,7 @@ html, body {
     font-size: 0.84rem;
   }
   .main-stage {
-    padding-bottom: max(178px, calc(env(safe-area-inset-bottom) + 158px));
+    padding-bottom: max(196px, calc(env(safe-area-inset-bottom) + 176px));
   }
   .home-hero-top {
     gap: 8px;
@@ -3387,5 +3463,102 @@ html, body {
   font-size: 1.75rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Mini-Kalender & Markt-Widgets ---------- */
+.dw-cal-mini {
+  display: grid;
+  gap: 8px;
+}
+.dw-cal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.dw-cal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 0.78rem;
+}
+.dw-cal-row strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.dw-cal-row span {
+  flex: none;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.dw-market-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.dw-market-stat {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.dw-market-stat span {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.dw-market-stat strong {
+  font-size: 0.96rem;
+  font-variant-numeric: tabular-nums;
+}
+.dw-market-tickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dw-ticker-chip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  font-variant-numeric: tabular-nums;
+}
+.dw-android-box {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(139, 123, 255, 0.12);
+  border: 1px solid rgba(139, 123, 255, 0.28);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.dw-android-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.dw-android-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
 
 

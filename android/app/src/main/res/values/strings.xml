@@ -5,4 +5,7 @@
     <string name="package_name">com.dashboardai.app</string>
     <string name="custom_url_scheme">com.dashboardai.app</string>
     <string name="optimus_widget_desc">Schnellzugriff auf Optimus, Kalender, Stundenplan und Fokus-Sperre</string>
+    <string name="music_widget_desc">Aktueller Song mit Play, Pause und Skip direkt auf dem Startbildschirm</string>
+    <string name="calendar_widget_desc">Die nächsten Termine, Prüfungen und Hausaufgaben auf dem Startbildschirm</string>
+    <string name="market_widget_desc">Depotwert, Tagesänderung und Top-Ticker auf dem Startbildschirm</string>
 </resources>
