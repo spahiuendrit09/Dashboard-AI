@@ -4,4 +4,5 @@
     <string name="title_activity_main">Dashboard AI</string>
     <string name="package_name">com.dashboardai.app</string>
     <string name="custom_url_scheme">com.dashboardai.app</string>
+    <string name="optimus_widget_desc">Schnellzugriff auf Optimus, Kalender, Stundenplan und Fokus-Sperre</string>
 </resources>

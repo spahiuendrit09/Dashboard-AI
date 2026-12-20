@@ -39,16 +39,52 @@ import { TimerStatusPill } from './components/TimerStatusPill'
 import { MiniPlayer } from './components/MiniPlayer'
 import { PinLockScreen } from './components/PinLockScreen'
 import { ProfileModal } from './components/ProfileModal'
+import { QuickCaptureModal, type CaptureKind } from './components/QuickCaptureModal'
+import { FocusLockScreen } from './components/FocusLockScreen'
+import { DashboardWidgets, DEFAULT_HOME_WIDGETS, WidgetManagerModal } from './components/DashboardWidgets'
+import type { CalView } from './components/CalendarTab'
 import { timerStore } from './store/timerStore'
-import { audioStore } from './store/audioStore'
+import { audioStore, FOCUS_SOUNDS } from './store/audioStore'
 import { profileStorageKey, useProfileState } from './store/profileStore'
 import { setActiveMusicProfile } from './utils/musicDb'
+import { hapticError, hapticSuccess, hapticTap, setHapticsEnabled } from './utils/haptics'
+import { runLocalAssistant } from './utils/localAssistant'
+import {
+  isSpeechRecognitionSupported,
+  playWakeChime,
+  speakText,
+  startVoiceListening,
+  startWakeWordListener,
+  stopSpeaking,
+} from './utils/voice'
+import {
+  DEFAULT_NOTIFICATION_SETTINGS,
+  notifyFocusDone,
+  requestNotificationPermission,
+  sendInstantNotification,
+  syncScheduledNotifications,
+} from './utils/notifications'
 import { addDaysYmd, daysUntilYmd, parseYmdUtc, useDebouncedStored } from './utils/storage'
-import type { CalendarEvent, Exam, FocusGoal, FocusLog, Habit, PlaylistItem, SrsRating } from './types'
+import type {
+  BudgetEntry,
+  CalendarEvent,
+  DashboardWidgetId,
+  Exam,
+  FocusGoal,
+  FocusLog,
+  Habit,
+  NotificationSettings,
+  PlaylistItem,
+  SrsRating,
+  TimetableLesson,
+  WaterLog,
+} from './types'
 
 const MusicTab = lazy(() => import('./components/MusicTab'))
 const CalendarTab = lazy(() => import('./components/CalendarTab'))
 const LearnStudio = lazy(() => import('./components/LearnStudio'))
+const BudgetTab = lazy(() => import('./components/BudgetTab'))
+const ConverterTab = lazy(() => import('./components/ConverterTab'))
 
 /* Glisse folgt sonst der Systemeinstellung. Die App ist dark-only. */
 if (typeof document !== 'undefined') document.documentElement.dataset.theme = 'dark'
@@ -62,7 +98,7 @@ type JournalSide = 'buy' | 'sell' | 'idea'
 type LibView = 'tasks' | 'calendar' | 'notes'
 type MarketView = 'portfolio' | 'analysis' | 'watch' | 'journal' | 'settings'
 type MarketSort = 'value' | 'pl' | 'symbol'
-type ToolView = 'savings' | 'risk' | 'percent' | 'focus'
+type ToolView = 'savings' | 'risk' | 'percent' | 'focus' | 'budget' | 'converter'
 type Filter = 'all' | 'open' | 'done'
 type Priority = 'high' | 'mid' | 'low'
 type Currency = 'EUR' | 'USD'
@@ -110,6 +146,11 @@ interface Settings {
   aiToolsEnabled?: boolean
   fx?: FxMode
   glass?: GlassTuning
+  haptics?: boolean
+  voiceReply?: boolean
+  wakeWord?: boolean
+  notifications?: NotificationSettings
+  homeWidgets?: DashboardWidgetId[]
 }
 interface GlassTuning { depth: number; bend: number; dispersion: number; frost: number }
 interface HighlightTarget {
@@ -120,8 +161,9 @@ interface HighlightTarget {
 interface ChatMsg {
   role: 'user' | 'assistant'
   content: string
+  source?: 'local' | 'ai'
   actions?: string[]
-  highlights?: { tab?: TabValue; subview?: string; items: HighlightTarget[] }
+  highlights?: { tab?: TabValue; subview?: string; calView?: CalView; items: HighlightTarget[] }
   error?: boolean
 }
 interface FileBackup { path: string; previous: string | null }
@@ -1024,7 +1066,7 @@ async function callLLM(
   if (key) headers.Authorization = `Bearer ${key}`
   if (provider === 'openrouter') {
     headers['HTTP-Referer'] = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
-    headers['X-Title'] = 'Workspace KI-Agent'
+    headers['X-Title'] = 'Optimus Assistant'
   }
 
   const sendReq = async (withTools: boolean) => {
@@ -1077,8 +1119,9 @@ async function callLLM(
 
 const SUGGESTIONS: Record<TabValue, string[]> = {
   Home: [
-    'Gib mir einen Überblick: Portfolio, Aufgaben und Hausaufgaben',
-    'Was sollte ich heute zuerst erledigen?',
+    'Was steht heute an?',
+    'Zeig mir den Stundenplan',
+    'Wo sind meine Noten?',
     'Erkläre mir in 5 Minuten, wie Aktien funktionieren',
   ],
   Music: [
@@ -1134,6 +1177,24 @@ const UploadIcon = () => <svg {...svgProps}><path d="M12 15V3M7 8l5-5 5 5M5 21h1
 const RefreshIcon = () => <svg {...svgProps}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
 const SendIcon = () => <svg {...svgProps}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 const CloseIcon = () => <svg {...svgProps}><path d="M6 6l12 12M18 6L6 18" /></svg>
+const MicIcon = () => (
+  <svg {...svgProps}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
+  </svg>
+)
+const VolumeOnIcon = () => (
+  <svg {...svgProps}>
+    <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+  </svg>
+)
+const VolumeOffIcon = () => (
+  <svg {...svgProps}>
+    <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+    <path d="m22 9-6 6M16 9l6 6" />
+  </svg>
+)
 const NewChatIcon = () => <svg {...svgProps}><path d="M12 5v14M5 12h14" /></svg>
 const CodeIcon = () => <svg {...svgProps}><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12" /></svg>
 const ExpandIcon = () => <svg {...svgProps}><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
@@ -1699,6 +1760,15 @@ function WorkspaceApp({
   const [focusHistory, setFocusHistory] = useStored<Record<string, number>>('ws-focus-history', {})
   const [focusDailyGoal, setFocusDailyGoal] = useStored<number>('ws-focus-goal-min', 60)
   const [calendarEvents, setCalendarEvents] = useStored<CalendarEvent[]>('ws-calendar', [])
+  const [timetable, setTimetable] = useStored<TimetableLesson[]>('ws-timetable', [])
+  const [budgetEntries, setBudgetEntries] = useStored<BudgetEntry[]>('ws-budget', [])
+  const [budgetLimit, setBudgetLimit] = useStored<number>('ws-budget-limit', 0)
+  const [waterLog, setWaterLog] = useStored<WaterLog>('ws-water', { date: todayStr(), ml: 0, goalMl: 2000 })
+  const [calInitialView, setCalInitialView] = useState<CalView>('month')
+  const [calViewSeq, setCalViewSeq] = useState(0)
+  const [quickCapture, setQuickCapture] = useState<{ open: boolean; kind: CaptureKind }>({ open: false, kind: 'task' })
+  const [focusLocked, setFocusLocked] = useState(false)
+  const [widgetManagerOpen, setWidgetManagerOpen] = useState(false)
   const [focusSound, setFocusSound] = useStored<boolean>('ws-focus-sound', true)
   const [grades, setGrades] = useStored<Grade[]>('ws-grades', [])
   const [cards, setCards] = useStored<Card[]>('ws-cards', [])
@@ -1753,6 +1823,9 @@ function WorkspaceApp({
   const [aiInput, setAiInput] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const [agentStep, setAgentStep] = useState('')
+  const [voiceListening, setVoiceListening] = useState(false)
+  const [voiceInterim, setVoiceInterim] = useState('')
+  const voiceStopRef = useRef<(() => void) | null>(null)
   const [keyDraft, setKeyDraft] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [apiTestStatus, setApiTestStatus] = useState<{ state: 'idle' | 'testing' | 'ok' | 'err'; text: string }>({
@@ -1822,8 +1895,32 @@ function WorkspaceApp({
   }, [focusSound])
 
   useEffect(() => {
+    setHapticsEnabled(settings.haptics !== false)
+  }, [settings.haptics])
+
+  useEffect(() => {
     onNotifyBridge(notify)
   }, [notify, onNotifyBridge])
+
+  const notifSettings: NotificationSettings = useMemo(
+    () => ({ ...DEFAULT_NOTIFICATION_SETTINGS, ...(settings.notifications ?? {}) }),
+    [settings.notifications],
+  )
+  const activeHomeWidgets: DashboardWidgetId[] = settings.homeWidgets ?? DEFAULT_HOME_WIDGETS
+
+  // Native Android Kalender-/Prüfungs-/HA-Benachrichtigungen debounced synchron halten (kein Bridge-Lag beim schnellen Tippen)
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void syncScheduledNotifications({
+        events: calendarEvents,
+        exams,
+        homework,
+        tasks,
+        settings: notifSettings,
+      })
+    }, 1500)
+    return () => window.clearTimeout(id)
+  }, [calendarEvents, exams, homework, tasks, notifSettings])
 
   useEffect(() => {
     timerStore.setCompleteHandler((mins, phase) => {
@@ -1836,15 +1933,16 @@ function WorkspaceApp({
       } else {
         notify('Pause beendet — bereit für die nächste Runde?')
       }
+      void notifyFocusDone(mins, phase, notifSettings.enabled && notifSettings.focus)
     })
     return () => timerStore.setCompleteHandler(null)
-  }, [notify, setFocusHistory, setFocusLog, setFocusSessions])
+  }, [notify, setFocusHistory, setFocusLog, setFocusSessions, notifSettings.enabled, notifSettings.focus])
 
   /* ---------- Highlight-Trigger ---------- */
   const triggerHighlights = useCallback(
     (
       targets: HighlightTarget[],
-      opts?: { tab?: TabValue; subview?: string; scroll?: boolean; dim?: boolean; durationMs?: number },
+      opts?: { tab?: TabValue; subview?: string; calView?: CalView; scroll?: boolean; dim?: boolean; durationMs?: number },
     ) => {
       window.clearTimeout(highlightTimer.current)
       if (opts?.tab) {
@@ -1852,8 +1950,12 @@ function WorkspaceApp({
         if (opts.subview) {
           if (['portfolio', 'analysis', 'watch', 'journal', 'settings'].includes(opts.subview)) setMarketView(opts.subview as MarketView)
           if (['homework', 'exams', 'learn', 'grades', 'cards', 'lexicon'].includes(opts.subview)) setSchoolView(opts.subview as SchoolView)
-          if (['savings', 'risk', 'percent', 'focus'].includes(opts.subview)) setToolView(opts.subview as ToolView)
+          if (['savings', 'risk', 'percent', 'focus', 'budget', 'converter'].includes(opts.subview)) setToolView(opts.subview as ToolView)
           if (['tasks', 'calendar', 'notes'].includes(opts.subview)) setLibView(opts.subview as LibView)
+        }
+        if (opts.calView) {
+          setCalInitialView(opts.calView)
+          setCalViewSeq((n) => n + 1)
         }
       }
       setHighlightDim(Boolean(opts?.dim))
@@ -2199,6 +2301,24 @@ function WorkspaceApp({
     (id: string) => removeWithUndo(calendarEvents, setCalendarEvents, id, 'Termin gelöscht'),
     [calendarEvents, setCalendarEvents],
   )
+  const addLesson = useCallback(
+    (lesson: Omit<TimetableLesson, 'id'>) => {
+      setTimetable((prev) => [...prev, { ...lesson, id: uid() }])
+      notify(`Stunde „${lesson.subject}“ gespeichert`)
+    },
+    [notify, setTimetable],
+  )
+  const removeLesson = useCallback(
+    (id: string) => removeWithUndo(timetable, setTimetable, id, 'Stunde entfernt'),
+    [setTimetable, timetable],
+  )
+  const addQuickNote = useCallback(
+    (title: string, body: string) => {
+      setNotes((prev) => [{ id: uid(), title: title.trim() || 'Ohne Titel', body: body.trim(), pinned: false, createdAt: Date.now() }, ...prev])
+      notify('Notiz gespeichert')
+    },
+    [notify, setNotes],
+  )
 
   /* ---------- Prüfungen & Habits ---------- */
   const addExam = (e: FormEvent) => {
@@ -2369,7 +2489,7 @@ function WorkspaceApp({
   /* ---------- Backup ---------- */
   const exportData = () => {
     const blob = new Blob(
-      [JSON.stringify({ tasks, notes, positions, watch, widgets, customCss, themeTokens, focusSessions, focusLog, focusHistory, focusDailyGoal, calendarEvents, focusSound, focusGoals, playlists, homework, exams, habits, grades, cards, journal }, null, 2)],
+      [JSON.stringify({ tasks, notes, positions, watch, widgets, customCss, themeTokens, focusSessions, focusLog, focusHistory, focusDailyGoal, calendarEvents, timetable, focusSound, focusGoals, playlists, homework, exams, habits, grades, cards, journal, budgetEntries, budgetLimit, waterLog }, null, 2)],
       { type: 'application/json' },
     )
     const url = URL.createObjectURL(blob)
@@ -2398,6 +2518,7 @@ function WorkspaceApp({
           if (d.focusHistory && typeof d.focusHistory === 'object') setFocusHistory(d.focusHistory)
           if (typeof d.focusDailyGoal === 'number') setFocusDailyGoal(d.focusDailyGoal)
           if (Array.isArray(d.calendarEvents)) setCalendarEvents(d.calendarEvents)
+          if (Array.isArray(d.timetable)) setTimetable(d.timetable)
           if (typeof d.focusSound === 'boolean') setFocusSound(d.focusSound)
           if (Array.isArray(d.focusGoals)) setFocusGoals(d.focusGoals)
           if (Array.isArray(d.playlists)) setPlaylists(d.playlists)
@@ -2407,6 +2528,9 @@ function WorkspaceApp({
           if (Array.isArray(d.grades)) setGrades(d.grades)
           if (Array.isArray(d.cards)) setCards(d.cards)
           if (Array.isArray(d.journal)) setJournal(d.journal)
+          if (Array.isArray(d.budgetEntries)) setBudgetEntries(d.budgetEntries)
+          if (typeof d.budgetLimit === 'number') setBudgetLimit(d.budgetLimit)
+          if (d.waterLog && typeof d.waterLog === 'object') setWaterLog(d.waterLog)
           notify('Backup importiert')
         } else notify('Datei passt nicht')
       } catch {
@@ -2423,6 +2547,48 @@ function WorkspaceApp({
   const openHigh = tasks.filter((t) => !t.done && t.priority === 'high').length
   const openMid = tasks.filter((t) => !t.done && t.priority === 'mid').length
   const openLow = tasks.filter((t) => !t.done && t.priority === 'low').length
+
+  const budgetMonthKey = todayStr().slice(0, 7)
+  const budgetStats = useMemo(() => {
+    let totalIn = 0
+    let totalOut = 0
+    for (const e of budgetEntries) {
+      if (!e.date.startsWith(budgetMonthKey)) continue
+      if (e.type === 'in') totalIn += e.amount
+      else totalOut += e.amount
+    }
+    const net = totalIn - totalOut
+    const left = budgetLimit > 0 ? budgetLimit - totalOut : net
+    return { totalIn, totalOut, net, left }
+  }, [budgetEntries, budgetMonthKey, budgetLimit])
+
+  const todayWaterMl = waterLog.date === todayStr() ? waterLog.ml : 0
+
+  const addBudgetEntry = useCallback(
+    (entry: Omit<BudgetEntry, 'id' | 'createdAt'>) => {
+      setBudgetEntries((prev) => [{ ...entry, id: uid(), createdAt: Date.now() }, ...prev])
+    },
+    [setBudgetEntries],
+  )
+  const removeBudgetEntry = useCallback(
+    (id: string) => setBudgetEntries((prev) => prev.filter((e) => e.id !== id)),
+    [setBudgetEntries],
+  )
+  const addWater = useCallback(
+    (ml: number) => {
+      const today = todayStr()
+      setWaterLog((prev) => ({
+        date: today,
+        ml: (prev.date === today ? prev.ml : 0) + ml,
+        goalMl: prev.goalMl || 2000,
+      }))
+    },
+    [setWaterLog],
+  )
+  const resetWater = useCallback(() => {
+    setWaterLog((prev) => ({ date: todayStr(), ml: 0, goalMl: prev.goalMl || 2000 }))
+  }, [setWaterLog])
+  const openTasksList = useMemo(() => tasks.filter((t) => !t.done), [tasks])
 
   const nextTasks = useMemo(
     () =>
@@ -2515,6 +2681,10 @@ function WorkspaceApp({
   const totalHits = taskHits.length + noteHits.length + stockHits.length + widgetHits.length + featureHits.length
 
   const openLibrary = (view: LibView) => {
+    if (view === 'calendar') {
+      setCalInitialView('month')
+      setCalViewSeq((n) => n + 1)
+    }
     setLibView(view)
     setActiveTab('Library')
   }
@@ -2632,7 +2802,7 @@ function WorkspaceApp({
     const s = stateRef.current
     const t = s.totals
     return [
-      'Du bist der KI-Agent in einem persönlichen Dashboard für AKTIEN & MÄRKTE und SCHULE. Der Nutzer ist vermutlich Schüler und lernt gerade, wie Investieren funktioniert.',
+      'Du bist Optimus, der persönliche Assistent in einem mobilen Dashboard für AKTIEN & MÄRKTE und SCHULE. Antworte natürlich als Optimus (erwähne niemals APIs, Anbieter oder Tokens, außer der Nutzer fragt explizit nach Einstellungen). Der Nutzer ist vermutlich Schüler und lernt gerade, wie Investieren funktioniert.',
       'Du hilfst bei Portfolio-Analyse, Aktien und Märkten verstehen, Risiko, Sparplänen, Trade-Journal, Hausaufgaben, Noten, Lernkarten und Lernplanung. Zusätzlich verwaltest du Aufgaben, Notizen, Widgets und das Design.',
       '',
       'INVESTIEREN, REGELN (WICHTIG):',
@@ -2948,7 +3118,7 @@ function WorkspaceApp({
         if (input.subview) {
           if (['portfolio', 'analysis', 'watch', 'journal', 'settings'].includes(input.subview)) setMarketView(input.subview)
           if (['homework', 'exams', 'learn', 'grades', 'cards', 'lexicon'].includes(input.subview)) setSchoolView(input.subview)
-          if (['savings', 'risk', 'percent', 'focus'].includes(input.subview)) setToolView(input.subview)
+          if (['savings', 'risk', 'percent', 'focus', 'budget', 'converter'].includes(input.subview)) setToolView(input.subview)
           if (['tasks', 'calendar', 'notes'].includes(input.subview)) setLibView(input.subview)
         }
         return { ok: true, msg: `Geöffnet: ${input.tab}` }
@@ -3086,31 +3256,179 @@ function WorkspaceApp({
     }
   }
 
-  const sendAi = async (raw: string) => {
+  const sendAi = async (raw: string, opts?: { fromVoice?: boolean }) => {
     const text = raw.trim()
     if (!text || aiBusy) return
+    const fromVoice = Boolean(opts?.fromVoice)
+    const shouldSpeak = settings.voiceReply !== false && (fromVoice || settings.voiceReply === true)
+    const localInput = text.startsWith('/ai ') ? text : text
+    const isForcedAi = text.toLowerCase().startsWith('/ai ')
+    const promptForAi = isForcedAi ? text.slice(4).trim() : text
+
+    setAiInput('')
+
+    /* ---- 1. Immer zuerst lokal prüfen (0 KI-Tokens für Highlights, Navigation & Dashboard-Daten!) ---- */
+    if (!isForcedAi) {
+      const todayKey = todayStr()
+      const localStats = subjectStats(grades)
+      const localOverallAvg = localStats.length
+        ? localStats.reduce((sum, x) => sum + x.avg, 0) / localStats.length
+        : null
+      const audioSnap = audioStore.getState()
+      const activeSoundLabel = audioSnap.playing && audioSnap.activeSound
+        ? FOCUS_SOUNDS.find((s) => s.id === audioSnap.activeSound)?.label ?? null
+        : null
+      const focusTodayMin = Math.max(focusLog.date === todayKey ? focusLog.minutes : 0, focusHistory[todayKey] ?? 0)
+
+      const localRes = runLocalAssistant(localInput, {
+        tasks,
+        notes,
+        homework,
+        exams,
+        grades,
+        cards,
+        habits,
+        positions,
+        watch,
+        calendarEvents,
+        timetable,
+        focusTodayMinutes: focusTodayMin,
+        focusDailyGoal,
+        currentTrack: audioSnap.currentTrack,
+        trackPlaying: audioSnap.trackPlaying,
+        activeSoundLabel,
+        portfolioValue: totals.value,
+        portfolioPl: totals.pl,
+        portfolioPlPct: totals.plPct,
+        portfolioDay: totals.day,
+        currencySymbol: settings.currency === 'USD' ? '$' : '€',
+        subjects: SUBJECTS,
+        lexicon: LEXICON,
+        formatMoney: money,
+        overallAvg: localOverallAvg,
+        subjectAverages: localStats.map((x) => ({ subject: x.subject, avg: x.avg, count: x.count })),
+        navigate: (tab, subview, calView) => {
+          setActiveTab(tab)
+          if (subview) {
+            if (['portfolio', 'analysis', 'watch', 'journal', 'settings'].includes(subview)) setMarketView(subview as MarketView)
+            if (['homework', 'exams', 'learn', 'grades', 'cards', 'lexicon'].includes(subview)) setSchoolView(subview as SchoolView)
+            if (['savings', 'risk', 'percent', 'focus', 'budget', 'converter'].includes(subview)) setToolView(subview as ToolView)
+            if (['tasks', 'calendar', 'notes'].includes(subview)) setLibView(subview as LibView)
+          }
+          if (calView) {
+            setCalInitialView(calView)
+            setCalViewSeq((n) => n + 1)
+          }
+        },
+        highlight: (payload) => {
+          triggerHighlights(payload.items, {
+            tab: payload.tab,
+            subview: payload.subview,
+            calView: payload.calView,
+            scroll: true,
+            dim: true,
+          })
+        },
+        clearHighlights: () => {
+          window.clearTimeout(highlightTimer.current)
+          setActiveHighlights([])
+          setHighlightDim(false)
+        },
+        addTask,
+        addHomework,
+        addNote: addQuickNote,
+        openQuickCapture: (kind) => setQuickCapture({ open: true, kind }),
+        openSettings: () => setSettingsOpen(true),
+        openProfiles: onOpenProfiles,
+        openPalette: () => setPaletteOpen(true),
+        closeAssistant: () => setAiOpen(false),
+        stopVoice: () => stopSpeaking(),
+        setFx: (mode) => setSettings((st) => ({ ...st, fx: mode })),
+        setHaptics: (enabled) => setSettings((st) => ({ ...st, haptics: enabled })),
+        startTimer: (mins) => {
+          if (mins) timerStore.setPreset(mins, 5)
+          if (!timerStore.getState().running) timerStore.toggle()
+        },
+        pauseTimer: () => {
+          if (timerStore.getState().running) timerStore.toggle()
+        },
+        resetTimer: () => timerStore.reset(),
+        lockFocus: () => {
+          if (!timerStore.getState().running) timerStore.toggle()
+          setFocusLocked(true)
+        },
+        openWidgets: () => setWidgetManagerOpen(true),
+        openNotifications: () => setSettingsOpen(true),
+        musicPlay: () => audioStore.resumeTrack(),
+        musicPause: () => audioStore.pauseTrack(),
+        musicStop: () => audioStore.stopTrack(),
+        musicNext: () => audioStore.nextTrack(),
+        musicPrev: () => audioStore.prevTrack(),
+        musicToggleShuffle: () => audioStore.toggleShuffle(),
+        playFocusSound: (id) => {
+          if (id === 'off') audioStore.stop()
+          else audioStore.playSound(id)
+        },
+        budgetMonthIn: budgetStats.totalIn,
+        budgetMonthOut: budgetStats.totalOut,
+        budgetLimit,
+        waterMl: todayWaterMl,
+        waterGoalMl: waterLog.goalMl || 2000,
+        addBudgetEntry: (e) => addBudgetEntry({ ...e, date: todayStr() }),
+        addWater,
+      })
+
+      if (localRes.handled) {
+        if (!localRes.skipOpenPanel) {
+          setAiOpen(true)
+          setAiView('chat')
+        }
+        const replyText = localRes.reply ?? 'Erledigt.'
+        setChat((c) => [
+          ...c,
+          { role: 'user', content: text },
+          {
+            role: 'assistant',
+            content: replyText,
+            source: 'local',
+            actions: localRes.actions,
+            highlights: localRes.highlights,
+          },
+        ])
+        hapticSuccess()
+        react(localRes.actions?.length ? 'happy' : 'talking', 1800)
+        if (shouldSpeak && (localRes.speak || localRes.reply)) {
+          speakText(localRes.speak ?? replyText, true)
+        }
+        return
+      }
+    }
+
+    /* ---- 2. Nur Fragen außerhalb des Dashboards nutzen KI-Tokens ---- */
+    if (!promptForAi) return
     setAiOpen(true)
     setAiView('chat')
-    setAiInput('')
     setChat((c) => [...c, { role: 'user', content: text }])
 
     if (!hasValidAuth) {
+      const noKeyMsg = 'Für diese Frage braucht Optimus kurz eine Verbindung. Du kannst sie unter Einstellungen → Verbindung einrichten. Alles rund um Dashboard, Stundenplan, Kalender, Musik & Fokus funktioniert immer sofort.'
       setChat((c) => [
         ...c,
         {
           role: 'assistant',
-          content: 'Trage zuerst deinen API-Key ein (oder wähle im „API“-Tab deinen Anbieter / „Lokal“), dann kann ich loslegen.',
+          source: 'local',
+          content: noKeyMsg,
         },
       ])
-      setAiView('api')
+      if (shouldSpeak) speakText(noKeyMsg, true)
       react('surprised', 1600)
       return
     }
 
     setAiBusy(true)
-    setAgentStep('Analysiere Anfrage…')
+    setAgentStep('Optimus denkt nach…')
     const snapshot = [...apiHistory.current]
-    apiHistory.current.push({ role: 'user', content: text })
+    apiHistory.current.push({ role: 'user', content: promptForAi })
     const actions: string[] = []
     let lastHighlights: ChatMsg['highlights'] | undefined
     let finished = false
@@ -3135,7 +3453,8 @@ function WorkspaceApp({
 
         if (!calls.length) {
           const answer = res.content || 'Erledigt.'
-          setChat((c) => [...c, { role: 'assistant', content: answer, actions, highlights: lastHighlights }])
+          setChat((c) => [...c, { role: 'assistant', source: 'ai', content: answer, actions, highlights: lastHighlights }])
+          if (shouldSpeak) speakText(answer, true)
           if (actions.length) react('happy', 2400)
           else react('talking', Math.min(4200, 900 + answer.length * 24))
           finished = true
@@ -3154,12 +3473,13 @@ function WorkspaceApp({
         setAgentStep('Werte Ergebnis aus…')
       }
       if (!finished) {
-        setChat((c) => [...c, { role: 'assistant', content: 'Alle Schritte ausgeführt.', actions, highlights: lastHighlights }])
+        setChat((c) => [...c, { role: 'assistant', source: 'ai', content: 'Alle Schritte ausgeführt.', actions, highlights: lastHighlights }])
         react('happy', 2000)
       }
     } catch (e: any) {
       apiHistory.current = snapshot
-      setChat((c) => [...c, { role: 'assistant', content: `Fehler: ${e?.message ?? 'Unbekannt'}`, error: true }])
+      setChat((c) => [...c, { role: 'assistant', source: 'ai', content: `Fehler: ${e?.message ?? 'Unbekannt'}`, error: true }])
+      hapticError()
       react('sad', 3200)
     } finally {
       setAgentStep('')
@@ -3167,7 +3487,100 @@ function WorkspaceApp({
     }
   }
 
+  const toggleVoiceListen = (openPanel = true) => {
+    hapticTap()
+    stopSpeaking()
+    if (voiceListening) {
+      voiceStopRef.current?.()
+      voiceStopRef.current = null
+      setVoiceListening(false)
+      setVoiceInterim('')
+      return
+    }
+    if (!isSpeechRecognitionSupported()) {
+      if (openPanel) {
+        setAiOpen(true)
+        setAiView('chat')
+      }
+      notify('Spracherkennung wird in diesem Browser/WebView nicht unterstützt — tippe einfach ein.')
+      return
+    }
+    if (openPanel) {
+      setAiOpen(true)
+      setAiView('chat')
+    }
+    setVoiceInterim('')
+    setVoiceListening(true)
+    react('listening' as Mood, 6000)
+    const stop = startVoiceListening({
+      lang: 'de-DE',
+      onInterim: (t) => setVoiceInterim(t),
+      onFinal: (finalText) => {
+        setVoiceInterim('')
+        setVoiceListening(false)
+        voiceStopRef.current = null
+        void sendAi(finalText, { fromVoice: true })
+      },
+      onError: (msg) => {
+        notify(msg)
+        setVoiceInterim('')
+        setVoiceListening(false)
+        voiceStopRef.current = null
+      },
+      onEnd: () => {
+        setVoiceListening(false)
+        voiceStopRef.current = null
+      },
+    })
+    voiceStopRef.current = stop
+  }
+
+  const sendAiRef = useRef(sendAi)
+  sendAiRef.current = sendAi
+  const toggleVoiceRef = useRef(toggleVoiceListen)
+  toggleVoiceRef.current = toggleVoiceListen
+
+  // „Hey Optimus“ Wake-Word-Modus (aktiv, solange die App geöffnet ist)
+  useEffect(() => {
+    if (!settings.wakeWord || voiceListening || focusLocked || aiBusy) return
+    if (!isSpeechRecognitionSupported()) return
+    const stopWake = startWakeWordListener({
+      lang: 'de-DE',
+      onWake: (cmd) => {
+        playWakeChime()
+        hapticTap()
+        setAiOpen(true)
+        setAiView('chat')
+        if (cmd.trim()) {
+          void sendAiRef.current(cmd.trim(), { fromVoice: true })
+        } else {
+          speakText('Ja? Ich hör zu.', settings.voiceReply !== false, () => {
+            toggleVoiceRef.current(true)
+          })
+          if (settings.voiceReply === false) {
+            toggleVoiceRef.current(true)
+          }
+        }
+      },
+      onError: (msg) => {
+        notify(msg)
+        setSettings((st) => ({ ...st, wakeWord: false }))
+      },
+    })
+    return () => {
+      stopWake?.()
+    }
+  }, [settings.wakeWord, settings.voiceReply, voiceListening, focusLocked, aiBusy, notify, setSettings])
+
+  useEffect(() => {
+    return () => {
+      voiceStopRef.current?.()
+      stopSpeaking()
+    }
+  }, [])
+
   const resetChat = () => {
+    stopSpeaking()
     apiHistory.current = []
     setChat([])
   }
@@ -3276,6 +3689,21 @@ function WorkspaceApp({
       .slice(0, 5)
   }, [calendarEvents, exams, homework, tasks, todayYmd])
 
+  const liveLessonInfo = useMemo(() => {
+    const d = new Date()
+    const g = d.getDay()
+    if (g < 1 || g > 5) return null
+    const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    const todayLessons = timetable
+      .filter((l) => l.day === g)
+      .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    if (!todayLessons.length) return null
+    const current = todayLessons.find((l) => l.startTime <= hhmm && hhmm < l.endTime) ?? null
+    const next = todayLessons.find((l) => l.startTime > hhmm) ?? null
+    if (!current && !next) return null
+    return { current, next }
+  }, [timetable, clock])
+
   /* ---------- Gemeinsames API-Formular (in Panel & Einstellungen nutzbar) ---------- */
   /* ---------- Schule & Analyse: abgeleitete Daten ---------- */
   const analysis = useMemo(() => analyzePortfolio(positions), [positions])
@@ -3374,11 +3802,15 @@ function WorkspaceApp({
     { id: 'savings', label: 'Sparplan-Rechner', hint: 'Tools', run: goTab('Tools', 'savings') },
     { id: 'risk', label: 'Risiko & Positionsgröße', hint: 'Tools', run: goTab('Tools', 'risk') },
     { id: 'focus', label: 'Fokus-Timer', hint: 'Tools', run: goTab('Tools', 'focus') },
+    { id: 'budget', label: 'Budget-Tracker', hint: 'Tools', run: goTab('Tools', 'budget') },
+    { id: 'converter', label: 'Umrechner & Noten-Punkte', hint: 'Tools', run: goTab('Tools', 'converter') },
     { id: 'tasks', label: 'Aufgaben öffnen', hint: 'Library', run: goTab('Library', 'tasks') },
     { id: 'calendar', label: 'Kalender öffnen', hint: 'Library', run: goTab('Library', 'calendar') },
     { id: 'notes', label: 'Notizen öffnen', hint: 'Library', run: goTab('Library', 'notes') },
     { id: 'search', label: 'Suche öffnen', hint: '/', run: goTab('Search') },
-    { id: 'ai', label: 'KI-Agent öffnen', hint: 'Strg/⌘ J', run: () => setAiOpen(true) },
+    { id: 'ai', label: 'Optimus öffnen', hint: 'Strg/⌘ J', run: () => setAiOpen(true) },
+    { id: 'focus-lock', label: 'Fokus-Sperre starten', run: () => { if (!timerStore.getState().running) timerStore.toggle(); setFocusLocked(true) } },
+    { id: 'widgets', label: 'Home-Widgets anpassen', run: () => setWidgetManagerOpen(true) },
     { id: 'profiles', label: 'Profile & PIN-Sperre', hint: 'Datenschutz', run: onOpenProfiles },
     { id: 'settings', label: 'Einstellungen öffnen', hint: 'App', run: () => setSettingsOpen(true) },
     { id: 'exams', label: 'Prüfungen & Countdown', hint: 'Schule', run: goTab('School', 'exams') },
@@ -3400,7 +3832,7 @@ function WorkspaceApp({
           { id: 'new-task', label: `Aufgabe anlegen: „${paletteQ.trim()}“`, hint: 'Neu', run: () => void addTask(paletteQ, 'mid') },
           {
             id: 'ask-ai',
-            label: `KI fragen: „${paletteQ.trim()}“`,
+            label: `Optimus fragen: „${paletteQ.trim()}“`,
             hint: 'KI',
             run: () => {
               setAiOpen(true)
@@ -3592,7 +4024,7 @@ function WorkspaceApp({
                       setAiView('chat')
                     }}
                   >
-                    KI-Agent
+                    Optimus
                   </Button>
                   <Button
                     size="sm"
@@ -3605,31 +4037,118 @@ function WorkspaceApp({
                   >
                     Studio
                   </Button>
-                  <Button
-                    size="sm"
-                    icon={<KeyIcon />}
-                    onClick={() => {
-                      setAiOpen(true)
-                      setAiView('api')
-                    }}
-                  >
-                    API
-                  </Button>
                 </div>
               </div>
 
               <h1 className="panel-title"><SplitText text={greeting()} /></h1>
               <p className="panel-subtitle">
                 {open === 0
-                  ? 'Alles erledigt. Frag den KI-Agenten nach Auswertungen, neuen Widgets oder Ideen.'
+                  ? 'Alles erledigt. Sag „Hey Optimus“ für Auswertungen, Termine oder neue Ideen.'
                   : `Du hast ${open} offene ${open === 1 ? 'Aufgabe' : 'Aufgaben'}${positions.length ? ` · Portfolio ${money(totals.value)}` : ''}.`}
               </p>
+
+              {/* Einhand Schnellaktionen fürs Handy */}
+              <div className="quick-rail" aria-label="Schnellaktionen">
+                <button
+                  type="button"
+                  className="quick-rail-btn is-primary"
+                  onClick={() => toggleVoiceListen(true)}
+                >
+                  <MicIcon /> Optimus
+                </button>
+                <button
+                  type="button"
+                  className="quick-rail-btn"
+                  onClick={() => {
+                    hapticTap()
+                    setQuickCapture({ open: true, kind: 'task' })
+                  }}
+                >
+                  <PlusIcon /> Anlegen
+                </button>
+                <button
+                  type="button"
+                  className="quick-rail-btn"
+                  onClick={() => {
+                    hapticTap()
+                    setSchoolView('learn')
+                    setActiveTab('School')
+                  }}
+                >
+                  Lernen & Quiz
+                </button>
+                <button
+                  type="button"
+                  className="quick-rail-btn"
+                  onClick={() => {
+                    hapticTap()
+                    setCalInitialView('plan')
+                    setCalViewSeq((n) => n + 1)
+                    setLibView('calendar')
+                    setActiveTab('Library')
+                  }}
+                >
+                  Stundenplan
+                </button>
+                <button
+                  type="button"
+                  className="quick-rail-btn"
+                  onClick={() => {
+                    hapticTap()
+                    setToolView('focus')
+                    setActiveTab('Tools')
+                  }}
+                >
+                  Fokus-Timer
+                </button>
+                <button
+                  type="button"
+                  className="quick-rail-btn"
+                  onClick={() => {
+                    hapticTap()
+                    setActiveTab('Music')
+                  }}
+                >
+                  MP3-Player
+                </button>
+              </div>
+
+              {/* Live-Stundenplan-Banner */}
+              {liveLessonInfo && (
+                <button
+                  type="button"
+                  className="live-lesson-banner"
+                  onClick={() => {
+                    hapticTap()
+                    setCalInitialView('plan')
+                    setCalViewSeq((n) => n + 1)
+                    setLibView('calendar')
+                    setActiveTab('Library')
+                  }}
+                >
+                  <div className="live-lesson-banner-meta">
+                    <strong>
+                      {liveLessonInfo.current
+                        ? `Jetzt: ${liveLessonInfo.current.subject}${liveLessonInfo.current.room ? ` · ${liveLessonInfo.current.room}` : ''}`
+                        : `Nächste Stunde: ${liveLessonInfo.next?.subject}${liveLessonInfo.next?.room ? ` · ${liveLessonInfo.next.room}` : ''}`}
+                    </strong>
+                    <span>
+                      {liveLessonInfo.current
+                        ? `${liveLessonInfo.current.startTime}–${liveLessonInfo.current.endTime}${liveLessonInfo.next ? ` · Danach: ${liveLessonInfo.next.subject} (${liveLessonInfo.next.startTime})` : ''}`
+                        : `Ab ${liveLessonInfo.next?.startTime}–${liveLessonInfo.next?.endTime}`}
+                    </span>
+                  </div>
+                  <span className={`due-chip ${liveLessonInfo.current ? 'today' : 'soon'}`}>
+                    {liveLessonInfo.current ? 'Live' : liveLessonInfo.next?.startTime}
+                  </span>
+                </button>
+              )}
 
               {/* Kommando-Leiste */}
               <form
                 className="command-bar"
                 data-hi="home:command-bar"
-                data-hi-label="Befehlszeile & KI-Prompt"
+                data-hi-label="Befehlszeile & Optimus"
                 onSubmit={(e) => {
                   e.preventDefault()
                   if (quickTitle.trim().startsWith('/ai ')) {
@@ -3644,7 +4163,7 @@ function WorkspaceApp({
                   
                   value={quickTitle}
                   onValueChange={(v) => setQuickTitle(v)}
-                  placeholder="Neue Aufgabe anlegen oder Frage / Auftrag an die KI tippen…"
+                  placeholder="Neue Aufgabe oder Frage an Optimus…"
                 />
                 <div className="command-actions">
                   <Button type="submit" variant="glass" icon={<PlusIcon />}>Aufgabe</Button>
@@ -3662,10 +4181,69 @@ function WorkspaceApp({
                       sendAi(txt)
                     }}
                   >
-                    KI fragen
+                    Optimus
                   </Button>
                 </div>
               </form>
+
+              {/* Anpassbare Mobile-Widgets */}
+              <DashboardWidgets
+                activeWidgets={activeHomeWidgets}
+                wakeWordOn={Boolean(settings.wakeWord)}
+                liveLesson={liveLessonInfo}
+                nextEvent={
+                  upcomingWeekItems[0]
+                    ? {
+                        title: upcomingWeekItems[0].title,
+                        dateLabel: upcomingWeekItems[0].date === todayYmd
+                          ? 'Heute'
+                          : upcomingWeekItems[0].date.split('-').reverse().slice(0, 2).join('.') + '.',
+                        time: upcomingWeekItems[0].time,
+                      }
+                    : null
+                }
+                openTasks={openTasksList}
+                overallAvg={overallAvg}
+                openHwCount={openHw}
+                budgetLeft={budgetStats.left}
+                budgetHasLimit={budgetLimit > 0}
+                currency={settings.currency}
+                waterMl={todayWaterMl}
+                waterGoalMl={waterLog.goalMl || 2000}
+                onVoice={() => toggleVoiceListen(true)}
+                onOpenOptimus={() => {
+                  setAiOpen(true)
+                  setAiView('chat')
+                }}
+                onOpenFocus={() => {
+                  setToolView('focus')
+                  setActiveTab('Tools')
+                }}
+                onLockFocus={() => {
+                  if (!timerStore.getState().running) timerStore.toggle()
+                  setFocusLocked(true)
+                }}
+                onOpenTimetable={() => {
+                  setCalInitialView('plan')
+                  setCalViewSeq((n) => n + 1)
+                  setLibView('calendar')
+                  setActiveTab('Library')
+                }}
+                onOpenCalendar={() => openLibrary('calendar')}
+                onOpenGrades={() => {
+                  setSchoolView('grades')
+                  setActiveTab('School')
+                }}
+                onOpenMusic={() => setActiveTab('Music')}
+                onOpenBudget={() => {
+                  setToolView('budget')
+                  setActiveTab('Tools')
+                }}
+                onAddWater={addWater}
+                onResetWater={resetWater}
+                onToggleTask={toggleTask}
+                onManage={() => setWidgetManagerOpen(true)}
+              />
 
               {/* Interaktive KPI-Leiste */}
               <div className="stat-row four">
@@ -3842,7 +4420,7 @@ function WorkspaceApp({
                       )}
                     </>
                   ) : (
-                    <p className="empty">Noch keine Positionen. Lege unter „Märkte“ oder per KI-Agent deine erste Aktie an.</p>
+                    <p className="empty">Noch keine Positionen. Lege unter „Märkte“ oder per Optimus deine erste Aktie an.</p>
                   )}
                 </Section>
 
@@ -3987,6 +4565,12 @@ function WorkspaceApp({
                       <strong>{dueCardsCount}</strong>
                       <span>fällige Lernkarten ({cards.length} gesamt)</span>
                     </div>
+                    {overallAvg !== null && (
+                      <div>
+                        <strong>Ø {fmtAvg(overallAvg)}</strong>
+                        <span>aktueller Notenschnitt</span>
+                      </div>
+                    )}
                   </div>
                   <Progress value={todayFocusMin} max={Math.max(15, focusDailyGoal)} aria-label="Tagesziel Fortschritt" />
                 </Section>
@@ -4385,7 +4969,7 @@ function WorkspaceApp({
                     Den kostenlosen Key bekommst du auf finnhub.io. Er bleibt nur lokal in deinem Browser gespeichert.
                   </p>
 
-                  <span className="eyebrow group">KI-Agent API</span>
+                  <span className="eyebrow group">Optimus Verbindung (API)</span>
                   {renderApiConfig(false)}
                 </div>
               )}
@@ -4400,16 +4984,20 @@ function WorkspaceApp({
                   <span className="pill-badge">Rechner &amp; Fokus</span>
                   <h1 className="panel-title"><SplitText text="Tools" /></h1>
                 </div>
-                <Segmented<ToolView>
-                  value={toolView}
-                  onChange={setToolView}
-                  options={[
-                    { value: 'savings', label: 'Sparplan' },
-                    { value: 'risk', label: 'Risiko' },
-                    { value: 'percent', label: 'Prozent' },
-                    { value: 'focus', label: 'Fokus' },
-                  ]}
-                />
+                <div className="scroll-seg">
+                  <Segmented<ToolView>
+                    value={toolView}
+                    onChange={setToolView}
+                    options={[
+                      { value: 'savings', label: 'Sparplan' },
+                      { value: 'budget', label: 'Budget' },
+                      { value: 'converter', label: 'Umrechner' },
+                      { value: 'risk', label: 'Risiko' },
+                      { value: 'percent', label: 'Prozent' },
+                      { value: 'focus', label: 'Fokus' },
+                    ]}
+                  />
+                </div>
               </div>
 
               {toolView === 'savings' && (
@@ -4500,8 +5088,28 @@ function WorkspaceApp({
                       notify('Heutige Fokuszeit zurückgesetzt')
                     }}
                     onOpenMusic={() => setActiveTab('Music')}
+                    onLockScreen={() => setFocusLocked(true)}
                   />
                 </div>
+              )}
+
+              {toolView === 'budget' && (
+                <Suspense fallback={<div className="hint" style={{ padding: '24px 0', textAlign: 'center' }}>Lade Budget…</div>}>
+                  <BudgetTab
+                    entries={budgetEntries}
+                    monthlyLimit={budgetLimit}
+                    currency={settings.currency}
+                    onAdd={addBudgetEntry}
+                    onRemove={removeBudgetEntry}
+                    onLimitChange={setBudgetLimit}
+                  />
+                </Suspense>
+              )}
+
+              {toolView === 'converter' && (
+                <Suspense fallback={<div className="hint" style={{ padding: '24px 0', textAlign: 'center' }}>Lade Umrechner…</div>}>
+                  <ConverterTab />
+                </Suspense>
               )}
             </div>
           )}
@@ -4620,7 +5228,7 @@ function WorkspaceApp({
                         </li>
                       )
                     })}
-                    {homework.length === 0 && <li className="empty">Keine Hausaufgaben. Trag die erste ein oder sag es dem KI-Agenten.</li>}
+                    {homework.length === 0 && <li className="empty">Keine Hausaufgaben. Trag die erste ein oder sag es Optimus.</li>}
                   </ul>
                 </div>
               )}
@@ -4841,7 +5449,7 @@ function WorkspaceApp({
 
           {activeTab === 'Search' && (
             <div className="glass-panel">
-              <span className="pill-badge">Tipp: „/“ öffnet die Suche</span>
+              <span className="pill-badge">Schnellsuche im Profil</span>
               <h1 className="panel-title"><SplitText text="Suche" /></h1>
               <p className="panel-subtitle">Durchsucht Aufgaben, Notizen, Portfolio, Watchlist, KI-Widgets und Tools gleichzeitig.</p>
 
@@ -5022,8 +5630,7 @@ function WorkspaceApp({
                     />
                     <div className="note-actions">
                       <Input
-                        className="compact" size="sm"
-                        style={{ width: 190 }}
+                        className="compact task-filter-input" size="sm"
                         value={taskSearch}
                         onValueChange={(v) => setTaskSearch(v)}
                         placeholder="Aufgaben filtern…"
@@ -5071,12 +5678,17 @@ function WorkspaceApp({
               {libView === 'calendar' && (
                 <Suspense fallback={<p className="empty">Lade Kalender…</p>}>
                   <CalendarTab
+                    key={`${calInitialView}:${calViewSeq}`}
                     events={calendarEvents}
                     tasks={tasks}
                     homework={homework}
                     exams={exams}
+                    timetable={timetable}
+                    initialView={calInitialView}
                     onAddEvent={addCalendarEvent}
                     onRemoveEvent={removeCalendarEvent}
+                    onAddLesson={addLesson}
+                    onRemoveLesson={removeLesson}
                     onToggleTask={toggleTask}
                     onToggleHomework={toggleHomework}
                     onOpenExamPlan={(ex) => {
@@ -5172,13 +5784,13 @@ function WorkspaceApp({
         </div>
       </main>
 
-      {/* ================= KI-AGENT & STUDIO ================= */}
+      {/* ================= OPTIMUS & STUDIO ================= */}
       <button
         type="button"
-        className="ai-orb"
-        aria-label="KI-Agent öffnen"
+        className={`ai-orb${settings.wakeWord ? ' is-wake' : ''}`}
+        aria-label="Optimus öffnen"
         aria-expanded={aiOpen}
-        title="KI-Agent (Strg/⌘ + J)"
+        title="Optimus (Strg/⌘ + J)"
         onClick={() => {
           react(aiOpen ? 'happy' : 'wink', 1300)
           setAiOpen((o) => !o)
@@ -5188,22 +5800,38 @@ function WorkspaceApp({
       </button>
 
       {aiOpen && (
-        <section className={`ai-panel${aiExpanded ? ' is-expanded' : ''}`} role="dialog" aria-label="KI-Agent">
+        <section className={`ai-panel${aiExpanded ? ' is-expanded' : ''}`} role="dialog" aria-label="Optimus">
           <header className="ai-head">
             <div className="ai-title">
               <span className="ai-badge"><SparkIcon size={16} /></span>
               <div>
-                <strong>KI-Agent</strong>
-                <span>{PROVIDERS[provider].label} · {aiModel}</span>
+                <strong>Optimus</strong>
+                <span>{settings.wakeWord ? 'Hört auf „Hey Optimus“' : 'Sprachassistent · bereit'}</span>
               </div>
             </div>
             <div className="ai-head-actions">
               <Button
                 size="sm"
-                variant={aiView === 'api' ? 'filled' : 'glass'}
-                icon={<KeyIcon />}
-                aria-label="API-Einstellungen"
-                onClick={() => setAiView((v) => (v === 'api' ? 'chat' : 'api'))}
+                variant={settings.wakeWord ? 'filled' : 'glass'}
+                icon={<MicIcon />}
+                aria-label="Hey Optimus Zuhör-Modus umschalten"
+                onClick={() => {
+                  const next = !settings.wakeWord
+                  setSettings((st) => ({ ...st, wakeWord: next }))
+                  notify(next ? '„Hey Optimus“ aktiv (solange die App offen ist)' : '„Hey Optimus“ pausiert')
+                }}
+              />
+              <Button
+                size="sm"
+                variant={settings.voiceReply !== false ? 'filled' : 'glass'}
+                icon={settings.voiceReply !== false ? <VolumeOnIcon /> : <VolumeOffIcon />}
+                aria-label="Sprachausgabe umschalten"
+                onClick={() => {
+                  const next = settings.voiceReply === false
+                  setSettings((st) => ({ ...st, voiceReply: next }))
+                  if (!next) stopSpeaking()
+                  notify(next ? 'Sprachausgabe aktiviert' : 'Sprachausgabe stumm')
+                }}
               />
               <Button
                 size="sm"
@@ -5221,14 +5849,14 @@ function WorkspaceApp({
               value={aiView}
               onChange={setAiView}
               options={[
-                { value: 'chat', label: 'Agent' },
+                { value: 'chat', label: 'Optimus' },
                 { value: 'studio', label: `Studio (${widgets.length})` },
                 { value: 'project', label: projectDir ? 'Projekt ✓' : 'Projekt' },
-                { value: 'api', label: hasValidAuth ? 'API ✓' : 'API !' },
+                { value: 'api', label: 'Einst.' },
               ]}
             />
             <span className="ai-nav-status">
-              {PROVIDERS[provider].label}
+              {settings.wakeWord ? '● Aktiv' : 'Bereit'}
             </span>
           </div>
 
@@ -5237,52 +5865,37 @@ function WorkspaceApp({
             <>
               <div className="ai-body">
                 {!hasValidAuth && (
-                  <form
-                    className="ai-setup"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (!keyDraft.trim()) return
-                      setAiKey(keyDraft.trim())
-                      setKeyDraft('')
-                      notify('API-Key gespeichert')
-                    }}
-                  >
+                  <div className="ai-setup">
                     <div className="studio-head">
-                      <strong>Schnell-Setup ({PROVIDERS[provider].label})</strong>
-                      <Button size="sm" type="button" onClick={() => setAiView('api')}>Alle Anbieter &amp; Test</Button>
+                      <strong>Optimus einrichten</strong>
+                      <Button size="sm" type="button" onClick={() => setAiView('api')}>Einstellungen öffnen</Button>
                     </div>
-                    <p>Key-Quelle: {PROVIDERS[provider].keyUrl} — oder im API-Tab zu OpenAI, Claude, Groq, OpenRouter oder Lokal wechseln.</p>
-                    <div className="quick-form">
-                      <Input
-                        
-                        type="password"
-                        autoComplete="off"
-                        value={keyDraft}
-                        onValueChange={(v) => setKeyDraft(v)}
-                        placeholder="API-Key einfügen"
-                      />
-                      <Button type="submit" variant="filled">Speichern</Button>
-                    </div>
-                  </form>
+                    <p>Navigation, Highlights, Stundenplan, Fokus-Sperre &amp; Musik funktionieren sofort. Für allgemeine Wissensfragen kannst du in den Einstellungen eine Verbindung hinterlegen.</p>
+                  </div>
                 )}
 
                 {chat.length === 0 && (
                   <div className="ai-empty">
-                    <button type="button" className="buddy-btn" onClick={poke} aria-label="Agent anstupsen">
+                    <button type="button" className="buddy-btn" onClick={poke} aria-label="Optimus anstupsen">
                       <Buddy mood={shownMood} size={84} />
                     </button>
                     <span className="mood-text">{MOOD_TEXT[shownMood]}</span>
-                    <strong>Dein KI-Agent mit Live-Fokus</strong>
+                    <strong>Hey, ich bin Optimus</strong>
                     <p>
-                      Frag mich zu deinem Portfolio, Aufgaben oder Rechnern — ich markiere dir die passenden Stellen direkt auf dem Bildschirm. Oder lass mich neue Live-Widgets programmieren.
+                      Sag einfach „Hey Optimus“ oder tipp auf das Mikrofon. Ich öffne &amp; markiere alles im Dashboard, starte deine Fokus-Sperre und beantworte deine Fragen.
                     </p>
                   </div>
                 )}
 
                 {chat.map((m, i) => (
                   <div key={i} className={`msg ${m.role}${m.error ? ' error' : ''}`}>
-                    {((m.actions && m.actions.length > 0) || m.highlights) && (
+                    {m.role === 'assistant' && (m.source || (m.actions && m.actions.length > 0) || m.highlights) && (
                       <div className="msg-actions">
+                        {m.source && (
+                          <span className={`msg-source-chip is-${m.source}`}>
+                            {m.source === 'local' ? 'Optimus · Direkt' : 'Optimus'}
+                          </span>
+                        )}
                         {m.actions?.map((a, j) => (
                           <span key={j} className="action-chip">✓ {a}</span>
                         ))}
@@ -5294,6 +5907,7 @@ function WorkspaceApp({
                               triggerHighlights(m.highlights!.items, {
                                 tab: m.highlights!.tab,
                                 subview: m.highlights!.subview,
+                                calView: m.highlights!.calView,
                                 scroll: true,
                                 dim: true,
                               })
@@ -5333,6 +5947,17 @@ function WorkspaceApp({
                     ))}
                   </div>
                 )}
+                {voiceListening && (
+                  <div className="voice-live-bar" role="status">
+                    <span className="voice-dot" aria-hidden="true" />
+                    <span className="voice-live-text">
+                      {voiceInterim || 'Ich höre zu… sag z. B. „Zeig mir den Stundenplan“'}
+                    </span>
+                    <button type="button" className="voice-stop-btn" onClick={() => toggleVoiceListen(true)}>
+                      Stopp
+                    </button>
+                  </div>
+                )}
                 <form
                   className="ai-input"
                   onSubmit={(e) => {
@@ -5340,6 +5965,14 @@ function WorkspaceApp({
                     sendAi(aiInput)
                   }}
                 >
+                  <button
+                    type="button"
+                    className={`mic-btn${voiceListening ? ' is-listening' : ''}`}
+                    aria-label={voiceListening ? 'Zuhören beenden' : 'Sprechen'}
+                    onClick={() => toggleVoiceListen(true)}
+                  >
+                    <MicIcon />
+                  </button>
                   <textarea
                     className="field"
                     rows={1}
@@ -5352,7 +5985,7 @@ function WorkspaceApp({
                         sendAi(aiInput)
                       }
                     }}
-                    placeholder="Frag mich etwas (ich highlighte dir alles) oder gib einen Auftrag…"
+                    placeholder="Sag „Hey Optimus“ oder schreib hier…"
                   />
                   <Button type="submit" variant="filled" loading={aiBusy} icon={<SendIcon />} aria-label="Senden" />
                 </form>
@@ -5458,7 +6091,7 @@ function WorkspaceApp({
                   rows={8}
                   value={customCss}
                   onChange={(e) => setCustomCss(e.target.value)}
-                  placeholder="/* Hier schreibt der KI-Agent oder du direkt Live-CSS für die gesamte App */"
+                  placeholder="/* Hier schreibt Optimus oder du direkt Live-CSS für die gesamte App */"
                 />
               </div>
             </div>
@@ -5473,7 +6106,7 @@ function WorkspaceApp({
                     <span className="eyebrow">Echter Quellcode-Agent</span>
                     <p className="hint nomargin">
                       {projectDir
-                        ? `Verbunden mit „${projectDir.name}“. Der KI-Agent kann jetzt Dateien lesen und direkt ändern (Vite HMR aktualisiert sofort).`
+                        ? `Verbunden mit „${projectDir.name}“. Optimus kann jetzt Dateien lesen und direkt ändern (Vite HMR aktualisiert sofort).`
                         : 'Verbinde deinen lokalen Projektordner (z. B. src/), damit die KI echten React/CSS-Code auf der Festplatte bearbeiten kann.'}
                     </p>
                   </div>
@@ -5563,9 +6196,9 @@ function WorkspaceApp({
             </span>
           }
         />
-        <Button icon={<SearchIcon size={18} active={activeTab === 'Search'} color="currentColor" />} aria-label="Suche (/)" onClick={() => setActiveTab('Search')} />
-        <Button icon={<CommandIcon />} aria-label="Befehle (Strg/⌘ + K)" onClick={() => setPaletteOpen(true)} />
-        <Button icon={<GearIcon />} aria-label="Einstellungen" onClick={() => setSettingsOpen(true)} />
+        <Button icon={<SearchIcon size={18} active={activeTab === 'Search'} color="currentColor" />} aria-label="Suche" onClick={() => { hapticTap(); setActiveTab('Search') }} />
+        <Button icon={<CommandIcon />} aria-label="Befehle" onClick={() => { hapticTap(); setPaletteOpen(true) }} />
+        <Button icon={<GearIcon />} aria-label="Einstellungen" onClick={() => { hapticTap(); setSettingsOpen(true) }} />
       </div>
 
       <MiniPlayer hidden={activeTab === 'Music'} onOpenMusic={() => setActiveTab('Music')} />
@@ -5764,19 +6397,180 @@ function WorkspaceApp({
             </div>
             <Toggle checked={toolsEnabled} label="KI-Tools aktivieren" onChange={(v) => setSettings((st) => ({ ...st, aiToolsEnabled: v }))} />
           </div>
+          <div className="studio-item">
+            <div className="studio-item-meta">
+              <strong>Haptisches Feedback</strong>
+              <span>Leichte Vibration beim Tippen, Abhaken & Quiz</span>
+            </div>
+            <Toggle
+              checked={settings.haptics !== false}
+              label="Haptisches Feedback aktivieren"
+              onChange={(v) => setSettings((st) => ({ ...st, haptics: v }))}
+            />
+          </div>
+          <div className="studio-item">
+            <div className="studio-item-meta">
+              <strong>Sprachausgabe (Vorlesen)</strong>
+              <span>Liest Antworten des Sprachassistenten laut vor</span>
+            </div>
+            <Toggle
+              checked={settings.voiceReply !== false}
+              label="Sprachausgabe aktivieren"
+              onChange={(v) => {
+                setSettings((st) => ({ ...st, voiceReply: v }))
+                if (!v) stopSpeaking()
+              }}
+            />
+          </div>
+          <div className="studio-item">
+            <div className="studio-item-meta">
+              <strong>„Hey Optimus“ Zuhör-Modus</strong>
+              <span>Hört auf „Hey Optimus“ (aktiv, solange die App offen ist)</span>
+            </div>
+            <Toggle
+              checked={Boolean(settings.wakeWord)}
+              label="Hey Optimus aktivieren"
+              onChange={(v) => {
+                setSettings((st) => ({ ...st, wakeWord: v }))
+                notify(v ? '„Hey Optimus“ aktiviert' : '„Hey Optimus“ deaktiviert')
+              }}
+            />
+          </div>
+          <div className="studio-item">
+            <div className="studio-item-meta">
+              <strong>Home-Widgets</strong>
+              <span>Widgets auf dem Startbildschirm ein-/ausblenden &amp; sortieren</span>
+            </div>
+            <Button size="sm" onClick={() => setWidgetManagerOpen(true)}>Anpassen</Button>
+          </div>
+
+          <span className="eyebrow group">Benachrichtigungen (Handy)</span>
+          <div className="studio-item">
+            <div className="studio-item-meta">
+              <strong>Benachrichtigungen</strong>
+              <span>Erinnerungen direkt auf deinem Handy</span>
+            </div>
+            <Toggle
+              checked={notifSettings.enabled}
+              label="Benachrichtigungen aktivieren"
+              onChange={async (v) => {
+                if (v) {
+                  const res = await requestNotificationPermission()
+                  if (res === 'denied') {
+                    notify('Bitte Benachrichtigungen in den Handy-Einstellungen erlauben.')
+                  } else if (res === 'granted') {
+                    notify('Benachrichtigungen aktiviert')
+                  }
+                }
+                setSettings((st) => ({ ...st, notifications: { ...notifSettings, enabled: v } }))
+              }}
+            />
+          </div>
+          {notifSettings.enabled && (
+            <>
+              <div className="studio-item">
+                <div className="studio-item-meta">
+                  <strong>Kalender-Termine</strong>
+                  <span>{notifSettings.leadMinutes} Min. vor Beginn erinnern</span>
+                </div>
+                <Toggle
+                  checked={notifSettings.calendar}
+                  label="Kalender-Benachrichtigungen"
+                  onChange={(v) => setSettings((st) => ({ ...st, notifications: { ...notifSettings, calendar: v } }))}
+                />
+              </div>
+              <div className="studio-item">
+                <div className="studio-item-meta">
+                  <strong>Prüfungen &amp; Hausaufgaben</strong>
+                  <span>Am Vorabend &amp; morgens erinnern</span>
+                </div>
+                <Toggle
+                  checked={notifSettings.exams && notifSettings.homework}
+                  label="Schul-Benachrichtigungen"
+                  onChange={(v) => setSettings((st) => ({ ...st, notifications: { ...notifSettings, exams: v, homework: v } }))}
+                />
+              </div>
+              <div className="studio-item">
+                <div className="studio-item-meta">
+                  <strong>Fokus-Timer</strong>
+                  <span>Meldung, wenn Fokus oder Pause endet</span>
+                </div>
+                <Toggle
+                  checked={notifSettings.focus}
+                  label="Fokus-Benachrichtigungen"
+                  onChange={(v) => setSettings((st) => ({ ...st, notifications: { ...notifSettings, focus: v } }))}
+                />
+              </div>
+              <Field label="Vorlaufzeit (Kalender)">
+                <Segmented<string>
+                  value={String(notifSettings.leadMinutes)}
+                  onChange={(val) => setSettings((st) => ({ ...st, notifications: { ...notifSettings, leadMinutes: Number(val) } }))}
+                  options={[
+                    { value: '5', label: '5 Min.' },
+                    { value: '15', label: '15 Min.' },
+                    { value: '30', label: '30 Min.' },
+                  ]}
+                />
+              </Field>
+              <div>
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    const perm = await requestNotificationPermission()
+                    if (perm === 'denied') {
+                      notify('Berechtigung verweigert — bitte in Android-Einstellungen erlauben.')
+                      return
+                    }
+                    const ok = await sendInstantNotification('Optimus Erinnerung', 'Benachrichtigungen funktionieren auf deinem Handy!')
+                    notify(ok ? 'Test-Benachrichtigung gesendet!' : 'Benachrichtigung konnte nicht gesendet werden.')
+                  }}
+                >
+                  Test-Benachrichtigung senden
+                </Button>
+              </div>
+            </>
+          )}
+
           <p className="hint nomargin">
-            <strong>Datenschutz:</strong> Alle deine Aufgaben, Notizen, Prüfungen, Depotdaten, API-Keys und MP3-Dateien bleiben zu 100 % lokal auf deinem eigenen Gerät — kein anderer Nutzer kann deine Daten sehen.
+            <strong>Datenschutz:</strong> Alle deine Aufgaben, Notizen, Prüfungen, Depotdaten, Einstellungen und MP3-Dateien bleiben zu 100 % lokal auf deinem eigenen Gerät — kein anderer Nutzer kann deine Daten sehen.
           </p>
-          <p className="hint nomargin">Kürzel: Strg/⌘ K Befehle · Strg/⌘ J KI-Agent · / Suche</p>
+          <p className="hint nomargin desktop-only-hint">Kürzel: Strg/⌘ K Befehle · Strg/⌘ J Optimus · / Suche</p>
         </div>
       </Sheet>
+
+      <QuickCaptureModal
+        open={quickCapture.open}
+        onOpenChange={(o) => setQuickCapture((s) => ({ ...s, open: o }))}
+        initialKind={quickCapture.kind}
+        subjects={SUBJECTS}
+        onAddTask={addTask}
+        onAddHomework={addHomework}
+        onAddEvent={addCalendarEvent}
+        onAddNote={addQuickNote}
+      />
+
+      <WidgetManagerModal
+        open={widgetManagerOpen}
+        onOpenChange={setWidgetManagerOpen}
+        activeWidgets={activeHomeWidgets}
+        onChange={(next) => setSettings((st) => ({ ...st, homeWidgets: next }))}
+      />
+
+      <FocusLockScreen
+        open={focusLocked}
+        goals={focusGoals}
+        onUnlock={() => setFocusLocked(false)}
+      />
 
       <div className="tabbar-dock">
         <TabBar
           items={items}
           defaultValue="Home"
           value={activeTab}
-          onValueChange={(val) => setActiveTab(val as TabValue)}
+          onValueChange={(val) => {
+            hapticTap()
+            setActiveTab(val as TabValue)
+          }}
         />
       </div>
     </div>

@@ -131,6 +131,50 @@ export interface Settings {
   aiToolsEnabled?: boolean
   fx?: 'full' | 'calm' | 'lite'
   accent?: string
+  haptics?: boolean
+  voiceReply?: boolean
+  wakeWord?: boolean
+  notifications?: NotificationSettings
+  homeWidgets?: DashboardWidgetId[]
+}
+
+export interface NotificationSettings {
+  enabled: boolean
+  calendar: boolean
+  exams: boolean
+  homework: boolean
+  tasks: boolean
+  focus: boolean
+  leadMinutes: number
+}
+
+export type DashboardWidgetId =
+  | 'optimus_bar'
+  | 'focus_mini'
+  | 'next_lesson'
+  | 'next_event'
+  | 'quick_tasks'
+  | 'grades_avg'
+  | 'music_mini'
+  | 'budget_mini'
+  | 'water_mini'
+
+export type BudgetCategory = 'essen' | 'schule' | 'freizeit' | 'technik' | 'sparen' | 'sonstiges'
+
+export interface BudgetEntry {
+  id: string
+  type: 'in' | 'out'
+  amount: number
+  title: string
+  category: BudgetCategory
+  date: string
+  createdAt: number
+}
+
+export interface WaterLog {
+  date: string
+  ml: number
+  goalMl: number
 }
 
 export interface FocusLog {
@@ -168,6 +212,7 @@ export interface DashboardBackup {
   focusHistory?: Record<string, number>
   focusDailyGoal?: number
   calendarEvents?: CalendarEvent[]
+  timetable?: TimetableLesson[]
   savingsGoal?: string
   settings?: Partial<Settings>
 }
@@ -183,4 +228,17 @@ export interface CalendarEvent {
   category: CalendarCategory
   notes?: string
   createdAt: number
+}
+
+export type WeekdayNum = 1 | 2 | 3 | 4 | 5
+
+export interface TimetableLesson {
+  id: string
+  day: WeekdayNum
+  subject: string
+  startTime: string
+  endTime: string
+  room?: string
+  teacher?: string
+  color?: string
 }

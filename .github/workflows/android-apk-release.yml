@@ -158,12 +158,12 @@ jobs:
             **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
 
             ### Highlights
-            - **Mehrbenutzer-Profile & PIN-Sperre**: Getrennte Profile (oben rechts) mit eigenem isolierten Speicher für Aufgaben, Notizen, Kalender, Prüfungen, Depot, API-Keys und MP3-Ordner sowie optionalem SHA-256 PIN-Schutz
-            - **Interaktiver Kalender**: Monats- und Wochenansicht unter *Library → Kalender* mit Terminen, Prüfungen, Hausaufgaben & Aufgaben sowie 7-Tage-Vorschau auf *Home*
-            - **Lern-Werkstatt & Quiz**: Neuer Bereich *Schule → Lernen* mit einstellbarem Tagesziel, 7-Tage-Fokusdiagramm, Prüfungs-Lernempfehlungen und Multiple-Choice-Quiz aus deinen Lernkarten
-            - **Lokaler MP3-Player & Musik-Ordner**: Eigene MP3s per **„MP3s wählen“** oder **„Ordner importieren“** hinzufügen, Ordner verwalten, Shuffle, Repeat, Zeitregler & Mini-Player
-            - **Originales `glisse`-Liquid-Glass-Design & 60fps-Performance**: Echte gleitende `TabBar`-Linsen-Animation, `Buddy`-KI-Orb, `Silk`-Hintergrund und leichtes Android-Rendering
-            - **100 % Privat pro Gerät & Profil**: Keine Cloud-Übertragung — alle Daten und MP3-Dateien bleiben ausschließlich lokal auf deinem Gerät
+            - **Optimus Sprachassistent & „Hey Optimus“**: Zero-Token-Steuerung für Highlights, Navigation, Live-Antworten, Budget, Wasser-Tracker, Fokus-Timer & Musik — die KI wird nur bei externen Fragen genutzt
+            - **Budget-Tracker & Umrechner (lazy-loaded)**: Neue Tools unter *Tools → Budget* (Einnahmen, Ausgaben, Kategorien, Monatslimit, Backup) und *Tools → Umrechner* (Rabatt & Trinkgeld, Einheiten, AT-Noten & 15-Punkte-System)
+            - **Anpassbare Home- & Android-Widgets**: Neue *Budget*- und *Wasser-Tracker*-Widgets auf *Home* plus natives Android-Startbildschirm-Widget für Optimus
+            - **Fokus-Sperre & native Benachrichtigungen**: Vollbild-Sperrmodus im Fokus-Timer (Wake Lock, Zurück-Schutz, 3-Sek.-Halten zum Entsperren) und Erinnerungen für Kalender, Prüfungen, Hausaufgaben & Fokus
+            - **Flüssige 60-fps-Handy-Performance**: Memoisierte Widgets, verzögert gebündelte native Benachrichtigungs-Updates, erweiterter Lite-Modus & `content-visibility` für ruckelfreies Scrollen
+            - **Mehrbenutzer-Profile, Stundenplan & privater MP3-Player**: Strikte Profil-Trennung mit optionaler PIN-Sperre, Mo–Fr-Stundenplan, Kalender, Lern-Werkstatt & lokaler Musik-Player
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

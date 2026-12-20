@@ -3,6 +3,7 @@ import { Button, Glass, Progress, Select, Slider } from 'glisse'
 import { BrainCircuit, Flame, RotateCcw, Sparkles, Target, Timer, Trophy } from 'lucide-react'
 import type { Card, Exam, FocusLog, SrsRating } from '../types'
 import { addDaysYmd, daysUntilYmd, fmtMinutes, todayStr } from '../utils/storage'
+import { hapticError, hapticSuccess } from '../utils/haptics'
 
 interface LearnStudioProps {
   cards: Card[]
@@ -134,6 +135,8 @@ const LearnStudio = memo(function LearnStudio({
   const chooseAnswer = (choice: string) => {
     if (!quiz || !activeCard || quiz.selected !== null) return
     const isCorrect = choice === activeCard.back.trim()
+    if (isCorrect) hapticSuccess()
+    else hapticError()
     onRateCard(activeCard.id, isCorrect ? 'good' : 'again')
     setQuiz({
       ...quiz,

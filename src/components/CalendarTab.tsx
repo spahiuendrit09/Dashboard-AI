@@ -5,13 +5,15 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  GraduationCap,
   Plus,
   Sparkles,
   Timer,
   Trash2,
 } from 'lucide-react'
-import type { CalendarCategory, CalendarEvent, Exam } from '../types'
+import type { CalendarCategory, CalendarEvent, Exam, TimetableLesson, WeekdayNum } from '../types'
 import { addDaysYmd, todayStr } from '../utils/storage'
+import { hapticTap } from '../utils/haptics'
 
 export interface CalendarTaskItem {
   id: string
@@ -33,15 +35,39 @@ interface CalendarTabProps {
   tasks: CalendarTaskItem[]
   homework: CalendarHomeworkItem[]
   exams: Exam[]
+  timetable: TimetableLesson[]
+  initialView?: CalView
   onAddEvent: (event: Omit<CalendarEvent, 'id' | 'createdAt'>) => void
   onRemoveEvent: (id: string) => void
+  onAddLesson: (lesson: Omit<TimetableLesson, 'id'>) => void
+  onRemoveLesson: (id: string) => void
   onToggleTask: (id: string) => void
   onToggleHomework: (id: string) => void
   onOpenExamPlan: (exam: Exam) => void
   onStartFocus: () => void
 }
 
-type CalView = 'month' | 'week'
+export type CalView = 'month' | 'week' | 'plan'
+
+const SCHOOL_DAYS: { value: WeekdayNum; short: string; label: string }[] = [
+  { value: 1, short: 'Mo', label: 'Montag' },
+  { value: 2, short: 'Di', label: 'Dienstag' },
+  { value: 3, short: 'Mi', label: 'Mittwoch' },
+  { value: 4, short: 'Do', label: 'Donnerstag' },
+  { value: 5, short: 'Fr', label: 'Freitag' },
+]
+
+const LESSON_COLORS = ['#8b7bff', '#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#f472b6']
+
+function currentWeekdayNum(): WeekdayNum {
+  const g = new Date().getDay()
+  return g >= 1 && g <= 5 ? (g as WeekdayNum) : 1
+}
+
+function nowHhMm(): string {
+  const d = new Date()
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 
@@ -91,8 +117,12 @@ const CalendarTab = memo(function CalendarTab({
   tasks,
   homework,
   exams,
+  timetable,
+  initialView = 'month',
   onAddEvent,
   onRemoveEvent,
+  onAddLesson,
+  onRemoveLesson,
   onToggleTask,
   onToggleHomework,
   onOpenExamPlan,
@@ -100,10 +130,20 @@ const CalendarTab = memo(function CalendarTab({
 }: CalendarTabProps) {
   const today = todayStr()
   const now = new Date()
-  const [view, setView] = useState<CalView>('month')
+  const [view, setView] = useState<CalView>(initialView)
   const [cursorYear, setCursorYear] = useState(now.getFullYear())
   const [cursorMonth, setCursorMonth] = useState(now.getMonth())
   const [selectedDay, setSelectedDay] = useState(today)
+
+  // Timetable state
+  const [planDay, setPlanDay] = useState<WeekdayNum>(() => currentWeekdayNum())
+  const [lessonFormOpen, setLessonFormOpen] = useState(false)
+  const [lessonSubject, setLessonSubject] = useState('')
+  const [lessonStart, setLessonStart] = useState('08:00')
+  const [lessonEnd, setLessonEnd] = useState('08:50')
+  const [lessonRoom, setLessonRoom] = useState('')
+  const [lessonTeacher, setLessonTeacher] = useState('')
+  const [lessonColor, setLessonColor] = useState(LESSON_COLORS[0])
 
   const [formOpen, setFormOpen] = useState(false)
   const [title, setTitle] = useState('')
@@ -220,49 +260,221 @@ const CalendarTab = memo(function CalendarTab({
     setFormOpen(false)
   }
 
+  const dayLessons = useMemo(
+    () =>
+      timetable
+        .filter((l) => l.day === planDay)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    [timetable, planDay],
+  )
+  const todayWeekday = currentWeekdayNum()
+  const isTodayWeekend = new Date().getDay() === 0 || new Date().getDay() === 6
+  const hhmm = nowHhMm()
+
+  const handleAddLesson = (e: FormEvent) => {
+    e.preventDefault()
+    const cleanSubj = lessonSubject.trim()
+    if (!cleanSubj || !lessonStart || !lessonEnd) return
+    onAddLesson({
+      day: planDay,
+      subject: cleanSubj,
+      startTime: lessonStart,
+      endTime: lessonEnd,
+      ...(lessonRoom.trim() ? { room: lessonRoom.trim() } : {}),
+      ...(lessonTeacher.trim() ? { teacher: lessonTeacher.trim() } : {}),
+      color: lessonColor,
+    })
+    hapticTap()
+    // Automatisch nächste 50-Minuten-Stunde vorschlagen
+    const [eh, em] = lessonEnd.split(':').map(Number)
+    if (Number.isFinite(eh) && Number.isFinite(em)) {
+      const nextStartMin = eh * 60 + em + 5
+      const nextEndMin = nextStartMin + 50
+      const fmt = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+      setLessonStart(fmt(nextStartMin))
+      setLessonEnd(fmt(nextEndMin))
+    }
+    setLessonSubject('')
+    setLessonRoom('')
+    setLessonTeacher('')
+    setLessonFormOpen(false)
+  }
+
   return (
     <div className="bento" data-hi="library:calendar" data-hi-label="Kalender">
       <Glass className="bento-card span-2">
         <div className="cal-header">
-          <div className="cal-nav">
-            <Button
-              size="sm"
-              icon={<ChevronLeft size={15} />}
-              aria-label={view === 'month' ? 'Vorheriger Monat' : '7 Tage zurück'}
-              onClick={() => (view === 'month' ? goMonth(-1) : setSelectedDay(addDaysYmd(selectedDay, -7)))}
-            />
-            <strong>
-              {view === 'month' ? monthLabel : `${formatShortDate(weekDays[0])} – ${formatShortDate(weekDays[6])}`}
-            </strong>
-            <Button
-              size="sm"
-              icon={<ChevronRight size={15} />}
-              aria-label={view === 'month' ? 'Nächster Monat' : '7 Tage vor'}
-              onClick={() => (view === 'month' ? goMonth(1) : setSelectedDay(addDaysYmd(selectedDay, 7)))}
-            />
-          </div>
+          {view !== 'plan' ? (
+            <div className="cal-nav">
+              <Button
+                size="sm"
+                icon={<ChevronLeft size={15} />}
+                aria-label={view === 'month' ? 'Vorheriger Monat' : '7 Tage zurück'}
+                onClick={() => (view === 'month' ? goMonth(-1) : setSelectedDay(addDaysYmd(selectedDay, -7)))}
+              />
+              <strong>
+                {view === 'month' ? monthLabel : `${formatShortDate(weekDays[0])} – ${formatShortDate(weekDays[6])}`}
+              </strong>
+              <Button
+                size="sm"
+                icon={<ChevronRight size={15} />}
+                aria-label={view === 'month' ? 'Nächster Monat' : '7 Tage vor'}
+                onClick={() => (view === 'month' ? goMonth(1) : setSelectedDay(addDaysYmd(selectedDay, 7)))}
+              />
+            </div>
+          ) : (
+            <div className="cal-nav">
+              <GraduationCap size={18} color="var(--accent)" />
+              <strong>Stundenplan · {SCHOOL_DAYS.find((d) => d.value === planDay)?.label}</strong>
+            </div>
+          )}
 
           <div className="bento-head-actions">
-            <Button size="sm" onClick={jumpToday}>Heute</Button>
-            <SegmentedControl
-              items={[
-                { value: 'month', label: 'Monat' },
-                { value: 'week', label: 'Woche' },
-              ]}
-              value={view}
-              onValueChange={(v) => setView(v as CalView)}
-            />
+            {view !== 'plan' && <Button size="sm" onClick={jumpToday}>Heute</Button>}
+            <div className="scroll-seg">
+              <SegmentedControl
+                items={[
+                  { value: 'month', label: 'Monat' },
+                  { value: 'week', label: 'Woche' },
+                  { value: 'plan', label: 'Plan' },
+                ]}
+                value={view}
+                onValueChange={(v) => {
+                  hapticTap()
+                  setView(v as CalView)
+                }}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="cal-legend">
-          <span><i className="cal-dot event" /> Termin</span>
-          <span><i className="cal-dot exam" /> Prüfung</span>
-          <span><i className="cal-dot hw" /> Hausaufgabe</span>
-          <span><i className="cal-dot task" /> Aufgabe</span>
-        </div>
+        {view !== 'plan' && (
+          <div className="cal-legend">
+            <span><i className="cal-dot event" /> Termin</span>
+            <span><i className="cal-dot exam" /> Prüfung</span>
+            <span><i className="cal-dot hw" /> Hausaufgabe</span>
+            <span><i className="cal-dot task" /> Aufgabe</span>
+          </div>
+        )}
 
-        {view === 'month' ? (
+        {view === 'plan' ? (
+          <div className="timetable-wrap">
+            <div className="timetable-days" role="tablist" aria-label="Wochentag">
+              {SCHOOL_DAYS.map((d) => {
+                const count = timetable.filter((l) => l.day === d.value).length
+                const isTodayCol = !isTodayWeekend && d.value === todayWeekday
+                return (
+                  <button
+                    key={d.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={planDay === d.value}
+                    className={`timetable-day${planDay === d.value ? ' is-active' : ''}${isTodayCol ? ' is-today' : ''}`}
+                    onClick={() => {
+                      hapticTap()
+                      setPlanDay(d.value)
+                    }}
+                  >
+                    <strong>{d.short}</strong>
+                    <span>{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="bento-head">
+              <span className="hint nomargin">
+                {dayLessons.length === 0 ? 'Freier Tag / noch nichts eingetragen' : `${dayLessons.length} Stunden`}
+              </span>
+              <Button
+                size="sm"
+                variant={lessonFormOpen ? 'glass' : 'filled'}
+                icon={<Plus size={14} />}
+                onClick={() => setLessonFormOpen((o) => !o)}
+              >
+                {lessonFormOpen ? 'Schließen' : 'Stunde'}
+              </Button>
+            </div>
+
+            {lessonFormOpen && (
+              <form className="cal-form" onSubmit={handleAddLesson}>
+                <Input
+                  placeholder="Fach (z. B. Mathe, AM, FSST, POS)…"
+                  value={lessonSubject}
+                  onValueChange={setLessonSubject}
+                />
+                <div className="cal-form-row">
+                  <Input type="time" size="sm" aria-label="Beginn" value={lessonStart} onValueChange={setLessonStart} />
+                  <Input type="time" size="sm" aria-label="Ende" value={lessonEnd} onValueChange={setLessonEnd} />
+                  <Input size="sm" placeholder="Raum (z. B. R204)" value={lessonRoom} onValueChange={setLessonRoom} />
+                </div>
+                <Input placeholder="Lehrer / Notiz (optional)" value={lessonTeacher} onValueChange={setLessonTeacher} />
+                <div className="accent-row">
+                  {LESSON_COLORS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      className="swatch"
+                      aria-label={`Farbe ${hex}`}
+                      style={{
+                        background: hex,
+                        outline: lessonColor === hex ? '2px solid #fff' : 'none',
+                        outlineOffset: 2,
+                      }}
+                      onClick={() => setLessonColor(hex)}
+                    />
+                  ))}
+                </div>
+                <Button type="submit" variant="filled" size="sm" icon={<Plus size={14} />}>
+                  Stunde speichern
+                </Button>
+              </form>
+            )}
+
+            {dayLessons.length > 0 && (
+              <ul className="task-list">
+                {dayLessons.map((lesson) => {
+                  const isNow =
+                    !isTodayWeekend &&
+                    planDay === todayWeekday &&
+                    lesson.startTime <= hhmm &&
+                    hhmm < lesson.endTime
+                  const isPast =
+                    !isTodayWeekend &&
+                    planDay === todayWeekday &&
+                    hhmm >= lesson.endTime
+                  return (
+                    <li
+                      key={lesson.id}
+                      className={`lesson-row${isNow ? ' is-now' : ''}${isPast ? ' is-past' : ''}`}
+                      style={{ borderLeftColor: lesson.color || 'var(--accent)' }}
+                    >
+                      <div className="lesson-time">
+                        <strong>{lesson.startTime}</strong>
+                        <span>{lesson.endTime}</span>
+                      </div>
+                      <div className="pos-name">
+                        <strong>
+                          {lesson.subject}
+                          {isNow && <span className="due-chip today" style={{ marginLeft: 8 }}>Jetzt</span>}
+                        </strong>
+                        <span>
+                          {[lesson.room ? `Raum ${lesson.room}` : '', lesson.teacher || ''].filter(Boolean).join(' · ') || '—'}
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        icon={<Trash2 size={14} />}
+                        aria-label={`${lesson.subject} löschen`}
+                        onClick={() => onRemoveLesson(lesson.id)}
+                      />
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        ) : view === 'month' ? (
           <div className="cal-grid" role="grid" aria-label={`Kalender ${monthLabel}`}>
             {WEEKDAYS.map((wd) => (
               <div key={wd} className="cal-weekday">{wd}</div>
@@ -356,7 +568,7 @@ const CalendarTab = memo(function CalendarTab({
       </Glass>
 
       {/* Tages-Agenda & Neuer Termin */}
-      <Glass className="bento-card span-2">
+      {view !== 'plan' && <Glass className="bento-card span-2">
         <div className="bento-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <CalendarDays size={16} color="var(--accent)" />
@@ -494,7 +706,7 @@ const CalendarTab = memo(function CalendarTab({
             ))}
           </ul>
         )}
-      </Glass>
+      </Glass>}
     </div>
   )
 })

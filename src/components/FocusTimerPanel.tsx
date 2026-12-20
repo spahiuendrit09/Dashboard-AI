@@ -1,4 +1,4 @@
-import { memo, useState, type CSSProperties, type FormEvent } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Button, Glass, Input, SegmentedControl, Slider, Switch } from 'glisse'
 import {
   formatClock,
@@ -7,6 +7,8 @@ import {
   useTimerRemaining,
   type TimerPhase,
 } from '../store/timerStore'
+import { Lock } from 'lucide-react'
+import { hapticTap } from '../utils/haptics'
 import type { FocusGoal } from '../types'
 
 const FocusRingClock = memo(function FocusRingClock({
@@ -38,6 +40,7 @@ interface FocusTimerPanelProps {
   onSoundToggle: (enabled: boolean) => void
   onResetToday: () => void
   onOpenMusic: () => void
+  onLockScreen: () => void
 }
 
 const PRESETS: { focus: number; brk: number; label: string }[] = [
@@ -56,10 +59,51 @@ export const FocusTimerPanel = memo(function FocusTimerPanel({
   onSoundToggle,
   onResetToday,
   onOpenMusic,
+  onLockScreen,
 }: FocusTimerPanelProps) {
   const meta = useTimerMeta()
   const [goalText, setGoalText] = useState('')
+  const [keepAwake, setKeepAwake] = useState(false)
+  const [autoLock, setAutoLock] = useState(false)
+  const wakeRef = useRef<{ release: () => Promise<void> } | null>(null)
+  const wakeSupported = typeof navigator !== 'undefined' && 'wakeLock' in navigator
   const totalSec = (meta.phase === 'focus' ? meta.focusMinutes : meta.breakMinutes) * 60
+
+  useEffect(() => {
+    let active = true
+    const release = () => {
+      if (wakeRef.current) {
+        void wakeRef.current.release().catch(() => {})
+        wakeRef.current = null
+      }
+    }
+    const acquire = async () => {
+      if (!keepAwake || !meta.running || !wakeSupported) {
+        release()
+        return
+      }
+      try {
+        const wl = await (navigator as Navigator & { wakeLock: { request: (t: string) => Promise<{ release: () => Promise<void> }> } }).wakeLock.request('screen')
+        if (!active) {
+          void wl.release().catch(() => {})
+        } else {
+          wakeRef.current = wl
+        }
+      } catch {
+        /* permission or battery saver denied */
+      }
+    }
+    void acquire()
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void acquire()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', onVis)
+      release()
+    }
+  }, [keepAwake, meta.running, wakeSupported])
 
   const handleGoalSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -94,12 +138,39 @@ export const FocusTimerPanel = memo(function FocusTimerPanel({
       )}
 
       <div className="focus-controls">
-        <Button variant="filled" onClick={() => timerStore.toggle()}>
+        <Button
+          variant="filled"
+          onClick={() => {
+            hapticTap()
+            const starting = !meta.running
+            timerStore.toggle()
+            if (starting && autoLock) onLockScreen()
+          }}
+        >
           {meta.running ? 'Pause' : 'Start'}
         </Button>
-        <Button onClick={() => timerStore.reset()}>Reset</Button>
+        <Button
+          onClick={() => {
+            hapticTap()
+            timerStore.reset()
+          }}
+        >
+          Reset
+        </Button>
         <Button onClick={onOpenMusic}>Fokus-Sound</Button>
       </div>
+
+      <Button
+        variant="filled"
+        icon={<Lock size={16} />}
+        onClick={() => {
+          hapticTap()
+          if (!timerStore.getState().running) timerStore.toggle()
+          onLockScreen()
+        }}
+      >
+        Bildschirm komplett sperren
+      </Button>
 
       <div className="focus-presets">
         <div className="chip-row" style={{ justifyContent: 'center' }}>
@@ -155,6 +226,38 @@ export const FocusTimerPanel = memo(function FocusTimerPanel({
             }}
           />
         </div>
+
+        <div className="studio-item" style={{ width: '100%' }}>
+          <div className="studio-item-meta">
+            <strong>Beim Start automatisch sperren</strong>
+            <span>Vollbild-Fokus-Sperre aktiviert sich automatisch</span>
+          </div>
+          <Switch
+            aria-label="Beim Start automatisch sperren"
+            checked={autoLock}
+            onCheckedChange={(v) => {
+              hapticTap()
+              setAutoLock(v)
+            }}
+          />
+        </div>
+
+        {wakeSupported && (
+          <div className="studio-item" style={{ width: '100%' }}>
+            <div className="studio-item-meta">
+              <strong>Bildschirm an lassen</strong>
+              <span>Verhindert Sperre während der Fokuszeit</span>
+            </div>
+            <Switch
+              aria-label="Bildschirm wach halten"
+              checked={keepAwake}
+              onCheckedChange={(v) => {
+                hapticTap()
+                setKeepAwake(v)
+              }}
+            />
+          </div>
+        )}
       </div>
 
       <div className="stat-row" style={{ width: '100%', maxWidth: 480, marginBottom: 0 }}>

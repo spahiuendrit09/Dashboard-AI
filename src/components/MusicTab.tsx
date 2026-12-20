@@ -360,7 +360,7 @@ const MusicTab = memo(function MusicTab({
       />
 
       {view === 'player' && (
-        <div className="bento">
+        <div className="bento" data-hi="music:player" data-hi-label="Musik-Player">
           {/* Now Playing Player */}
           <Glass className="bento-card span-2">
             <div className="bento-head">
