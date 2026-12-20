@@ -165,6 +165,22 @@ export interface DashboardBackup {
   focusSessions?: number
   focusLog?: FocusLog
   focusSound?: boolean
+  focusHistory?: Record<string, number>
+  focusDailyGoal?: number
+  calendarEvents?: CalendarEvent[]
   savingsGoal?: string
   settings?: Partial<Settings>
+}
+
+export type CalendarCategory = 'school' | 'private' | 'focus' | 'finance'
+
+export interface CalendarEvent {
+  id: string
+  title: string
+  date: string
+  startTime?: string
+  endTime?: string
+  category: CalendarCategory
+  notes?: string
+  createdAt: number
 }

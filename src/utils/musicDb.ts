@@ -22,17 +22,55 @@ interface LocalTrackBlob {
   blob: Blob
 }
 
-const DB_NAME = 'ws-local-music-v1'
+const DEFAULT_DB_NAME = 'ws-local-music-v1'
 const DB_VERSION = 1
 const META_STORE = 'tracks_meta'
 const BLOB_STORE = 'tracks_blob'
 
+let activeProfileId = 'default'
 let dbPromise: Promise<IDBDatabase> | null = null
+let activeDbInstance: IDBDatabase | null = null
+
+function dbNameForProfile(profileId: string): string {
+  return !profileId || profileId === 'default' ? DEFAULT_DB_NAME : `ws-local-music-p-${profileId}`
+}
+
+export function setActiveMusicProfile(profileId: string) {
+  const safe = profileId || 'default'
+  if (safe === activeProfileId) return
+  activeProfileId = safe
+  if (activeDbInstance) {
+    try { activeDbInstance.close() } catch { /* ignore */ }
+    activeDbInstance = null
+  }
+  dbPromise = null
+}
+
+export function deleteMusicDatabase(profileId: string): Promise<void> {
+  if (!profileId || profileId === 'default') return Promise.resolve()
+  const name = dbNameForProfile(profileId)
+  if (profileId === activeProfileId && activeDbInstance) {
+    try { activeDbInstance.close() } catch { /* ignore */ }
+    activeDbInstance = null
+    dbPromise = null
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.deleteDatabase(name)
+      req.onsuccess = () => resolve()
+      req.onerror = () => resolve()
+      req.onblocked = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+}
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise
+  const dbName = dbNameForProfile(activeProfileId)
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
+    const req = indexedDB.open(dbName, DB_VERSION)
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains(META_STORE)) {
@@ -44,7 +82,10 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(BLOB_STORE, { keyPath: 'id' })
       }
     }
-    req.onsuccess = () => resolve(req.result)
+    req.onsuccess = () => {
+      activeDbInstance = req.result
+      resolve(req.result)
+    }
     req.onerror = () => {
       dbPromise = null
       reject(req.error ?? new Error('IndexedDB konnte nicht geöffnet werden.'))

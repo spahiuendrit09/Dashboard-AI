@@ -37,11 +37,18 @@ import Silk from './components/Silk'
 import { FocusTimerPanel } from './components/FocusTimerPanel'
 import { TimerStatusPill } from './components/TimerStatusPill'
 import { MiniPlayer } from './components/MiniPlayer'
+import { PinLockScreen } from './components/PinLockScreen'
+import { ProfileModal } from './components/ProfileModal'
 import { timerStore } from './store/timerStore'
+import { audioStore } from './store/audioStore'
+import { profileStorageKey, useProfileState } from './store/profileStore'
+import { setActiveMusicProfile } from './utils/musicDb'
 import { addDaysYmd, daysUntilYmd, parseYmdUtc, useDebouncedStored } from './utils/storage'
-import type { Exam, FocusGoal, FocusLog, Habit, PlaylistItem, SrsRating } from './types'
+import type { CalendarEvent, Exam, FocusGoal, FocusLog, Habit, PlaylistItem, SrsRating } from './types'
 
 const MusicTab = lazy(() => import('./components/MusicTab'))
+const CalendarTab = lazy(() => import('./components/CalendarTab'))
+const LearnStudio = lazy(() => import('./components/LearnStudio'))
 
 /* Glisse folgt sonst der Systemeinstellung. Die App ist dark-only. */
 if (typeof document !== 'undefined') document.documentElement.dataset.theme = 'dark'
@@ -50,9 +57,9 @@ if (typeof document !== 'undefined') document.documentElement.dataset.theme = 'd
 type FxMode = 'full' | 'calm' | 'lite'
 type EditorKind = 'task' | 'note' | 'position'
 type TabValue = 'Home' | 'Markets' | 'Tools' | 'School' | 'Music' | 'Library' | 'Search'
-type SchoolView = 'homework' | 'exams' | 'grades' | 'cards' | 'lexicon'
+type SchoolView = 'homework' | 'exams' | 'learn' | 'grades' | 'cards' | 'lexicon'
 type JournalSide = 'buy' | 'sell' | 'idea'
-type LibView = 'tasks' | 'notes'
+type LibView = 'tasks' | 'calendar' | 'notes'
 type MarketView = 'portfolio' | 'analysis' | 'watch' | 'journal' | 'settings'
 type MarketSort = 'value' | 'pl' | 'symbol'
 type ToolView = 'savings' | 'risk' | 'percent' | 'focus'
@@ -248,7 +255,8 @@ const DEFAULT_SETTINGS: Settings = {
 
 /* ---------- Helfer ---------- */
 function useStored<T>(key: string, initial: T) {
-  const [value, setValue] = useDebouncedStored<T>(key, initial, 350)
+  const scopedKey = profileStorageKey(key)
+  const [value, setValue] = useDebouncedStored<T>(scopedKey, initial, 350)
   return [value, setValue] as const
 }
 
@@ -532,7 +540,7 @@ const AI_TOOLS = [
         tab: { type: 'string', enum: ['Home', 'Markets', 'Tools', 'School', 'Library', 'Search'] },
         subview: {
           type: 'string',
-          enum: ['portfolio', 'analysis', 'watch', 'journal', 'settings', 'savings', 'risk', 'percent', 'focus', 'tasks', 'notes', 'homework', 'grades', 'cards', 'lexicon'],
+          enum: ['portfolio', 'analysis', 'watch', 'journal', 'settings', 'savings', 'risk', 'percent', 'focus', 'tasks', 'calendar', 'notes', 'homework', 'exams', 'learn', 'grades', 'cards', 'lexicon'],
         },
         targets: {
           type: 'array',
@@ -737,7 +745,7 @@ const AI_TOOLS = [
         tab: { type: 'string', enum: ['Home', 'Markets', 'Tools', 'School', 'Library', 'Search'] },
         subview: {
           type: 'string',
-          enum: ['portfolio', 'analysis', 'watch', 'journal', 'settings', 'savings', 'risk', 'percent', 'focus', 'tasks', 'notes', 'homework', 'grades', 'cards', 'lexicon'],
+          enum: ['portfolio', 'analysis', 'watch', 'journal', 'settings', 'savings', 'risk', 'percent', 'focus', 'tasks', 'calendar', 'notes', 'homework', 'exams', 'learn', 'grades', 'cards', 'lexicon'],
         },
       },
       required: ['tab'],
@@ -1655,8 +1663,16 @@ function SavingsChart({ series, money }: { series: { year: number; paid: number;
   )
 }
 
-/* ---------- App ---------- */
-function App() {
+/* ---------- WorkspaceApp (pro Profil neu gemountet → 0 State-Leak) ---------- */
+function WorkspaceApp({
+  onOpenProfiles,
+  onNotifyBridge,
+}: {
+  onOpenProfiles: () => void
+  onNotifyBridge: (fn: (msg: string) => void) => void
+}) {
+  const { profiles: allProfiles, activeId: activeProfileId } = useProfileState()
+  const activeProfile = allProfiles.find((p) => p.id === activeProfileId) ?? allProfiles[0]
   const [activeTab, setActiveTab] = useState<TabValue>('Home')
   const [libView, setLibView] = useState<LibView>('tasks')
   const [marketView, setMarketView] = useState<MarketView>('portfolio')
@@ -1680,6 +1696,9 @@ function App() {
   const [playlists, setPlaylists] = useStored<PlaylistItem[]>('ws-playlists', [])
   const [focusGoals, setFocusGoals] = useStored<FocusGoal[]>('ws-focus-goals', [])
   const [focusLog, setFocusLog] = useStored<FocusLog>('ws-focus-log', { date: todayStr(), minutes: 0 })
+  const [focusHistory, setFocusHistory] = useStored<Record<string, number>>('ws-focus-history', {})
+  const [focusDailyGoal, setFocusDailyGoal] = useStored<number>('ws-focus-goal-min', 60)
+  const [calendarEvents, setCalendarEvents] = useStored<CalendarEvent[]>('ws-calendar', [])
   const [focusSound, setFocusSound] = useStored<boolean>('ws-focus-sound', true)
   const [grades, setGrades] = useStored<Grade[]>('ws-grades', [])
   const [cards, setCards] = useStored<Card[]>('ws-cards', [])
@@ -1803,18 +1822,23 @@ function App() {
   }, [focusSound])
 
   useEffect(() => {
+    onNotifyBridge(notify)
+  }, [notify, onNotifyBridge])
+
+  useEffect(() => {
     timerStore.setCompleteHandler((mins, phase) => {
       if (phase === 'focus') {
         const d = todayStr()
         setFocusSessions((c) => c + 1)
         setFocusLog((prev) => (prev.date === d ? { date: d, minutes: prev.minutes + mins } : { date: d, minutes: mins }))
+        setFocusHistory((prev) => ({ ...prev, [d]: (prev[d] ?? 0) + mins }))
         notify(`Fokus-Einheit abgeschlossen (${mins} Min.)! Zeit für eine Pause.`)
       } else {
         notify('Pause beendet — bereit für die nächste Runde?')
       }
     })
     return () => timerStore.setCompleteHandler(null)
-  }, [notify, setFocusLog, setFocusSessions])
+  }, [notify, setFocusHistory, setFocusLog, setFocusSessions])
 
   /* ---------- Highlight-Trigger ---------- */
   const triggerHighlights = useCallback(
@@ -1827,9 +1851,9 @@ function App() {
         setActiveTab(opts.tab)
         if (opts.subview) {
           if (['portfolio', 'analysis', 'watch', 'journal', 'settings'].includes(opts.subview)) setMarketView(opts.subview as MarketView)
-          if (['homework', 'exams', 'grades', 'cards', 'lexicon'].includes(opts.subview)) setSchoolView(opts.subview as SchoolView)
+          if (['homework', 'exams', 'learn', 'grades', 'cards', 'lexicon'].includes(opts.subview)) setSchoolView(opts.subview as SchoolView)
           if (['savings', 'risk', 'percent', 'focus'].includes(opts.subview)) setToolView(opts.subview as ToolView)
-          if (['tasks', 'notes'].includes(opts.subview)) setLibView(opts.subview as LibView)
+          if (['tasks', 'calendar', 'notes'].includes(opts.subview)) setLibView(opts.subview as LibView)
         }
       }
       setHighlightDim(Boolean(opts?.dim))
@@ -2110,46 +2134,51 @@ function App() {
     if (!pool.length) return notify('Keine Karten zum Lernen')
     setStudy({ ids: pool.slice(0, 20).map((c) => c.id), i: 0, show: false, right: 0 })
   }
+  const rateCardById = useCallback(
+    (id: string, rating: SrsRating) => {
+      const now = Date.now()
+      setCards((prev) =>
+        prev.map((c) => {
+          if (c.id !== id) return c
+          const prevEase = c.ease ?? 2.3
+          const prevInt = c.interval ?? 1
+          let ease = prevEase
+          let interval = prevInt
+          let box = c.box
+          if (rating === 'again') {
+            box = 1
+            ease = Math.max(1.3, prevEase - 0.2)
+            interval = 0.5
+          } else if (rating === 'hard') {
+            box = Math.max(1, c.box)
+            ease = Math.max(1.3, prevEase - 0.1)
+            interval = Math.max(1, Math.round(prevInt * 1.2))
+          } else if (rating === 'good') {
+            box = Math.min(3, c.box + 1)
+            interval = Math.max(1, Math.round(prevInt * prevEase))
+          } else {
+            box = 3
+            ease = Math.min(3.0, prevEase + 0.15)
+            interval = Math.max(3, Math.round(prevInt * prevEase * 1.35))
+          }
+          return {
+            ...c,
+            box,
+            ease,
+            interval,
+            dueAt: now + interval * 86400000,
+            seen: now,
+            lastRating: rating,
+          }
+        }),
+      )
+    },
+    [setCards],
+  )
   const answerCard = (known: boolean) => answerCardSrs(known ? 'good' : 'again')
   const answerCardSrs = (rating: SrsRating) => {
     if (!study) return
-    const id = study.ids[study.i]
-    const now = Date.now()
-    setCards((prev) =>
-      prev.map((c) => {
-        if (c.id !== id) return c
-        const prevEase = c.ease ?? 2.3
-        const prevInt = c.interval ?? 1
-        let ease = prevEase
-        let interval = prevInt
-        let box = c.box
-        if (rating === 'again') {
-          box = 1
-          ease = Math.max(1.3, prevEase - 0.2)
-          interval = 0.5
-        } else if (rating === 'hard') {
-          box = Math.max(1, c.box)
-          ease = Math.max(1.3, prevEase - 0.1)
-          interval = Math.max(1, Math.round(prevInt * 1.2))
-        } else if (rating === 'good') {
-          box = Math.min(3, c.box + 1)
-          interval = Math.max(1, Math.round(prevInt * prevEase))
-        } else {
-          box = 3
-          ease = Math.min(3.0, prevEase + 0.15)
-          interval = Math.max(3, Math.round(prevInt * prevEase * 1.35))
-        }
-        return {
-          ...c,
-          box,
-          ease,
-          interval,
-          dueAt: now + interval * 86400000,
-          seen: now,
-          lastRating: rating,
-        }
-      }),
-    )
+    rateCardById(study.ids[study.i], rating)
     const known = rating !== 'again'
     const right = study.right + (known ? 1 : 0)
     if (study.i + 1 >= study.ids.length) {
@@ -2157,6 +2186,19 @@ function App() {
       setStudy(null)
     } else setStudy({ ...study, i: study.i + 1, show: false, right })
   }
+
+  /* ---------- Kalender ---------- */
+  const addCalendarEvent = useCallback(
+    (ev: Omit<CalendarEvent, 'id' | 'createdAt'>) => {
+      setCalendarEvents((prev) => [{ ...ev, id: uid(), createdAt: Date.now() }, ...prev])
+      notify(`Termin „${ev.title}“ gespeichert`)
+    },
+    [notify, setCalendarEvents],
+  )
+  const removeCalendarEvent = useCallback(
+    (id: string) => removeWithUndo(calendarEvents, setCalendarEvents, id, 'Termin gelöscht'),
+    [calendarEvents, setCalendarEvents],
+  )
 
   /* ---------- Prüfungen & Habits ---------- */
   const addExam = (e: FormEvent) => {
@@ -2327,13 +2369,13 @@ function App() {
   /* ---------- Backup ---------- */
   const exportData = () => {
     const blob = new Blob(
-      [JSON.stringify({ tasks, notes, positions, watch, widgets, customCss, themeTokens, focusSessions, focusLog, focusSound, focusGoals, playlists, homework, exams, habits, grades, cards, journal }, null, 2)],
+      [JSON.stringify({ tasks, notes, positions, watch, widgets, customCss, themeTokens, focusSessions, focusLog, focusHistory, focusDailyGoal, calendarEvents, focusSound, focusGoals, playlists, homework, exams, habits, grades, cards, journal }, null, 2)],
       { type: 'application/json' },
     )
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'workspace-backup.json'
+    a.download = `workspace-backup-${activeProfile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'profil'}.json`
     a.click()
     URL.revokeObjectURL(url)
     notify('Backup exportiert')
@@ -2353,6 +2395,9 @@ function App() {
           if (d.themeTokens && typeof d.themeTokens === 'object') setThemeTokens(d.themeTokens)
           if (typeof d.focusSessions === 'number') setFocusSessions(d.focusSessions)
           if (d.focusLog && typeof d.focusLog === 'object') setFocusLog(d.focusLog)
+          if (d.focusHistory && typeof d.focusHistory === 'object') setFocusHistory(d.focusHistory)
+          if (typeof d.focusDailyGoal === 'number') setFocusDailyGoal(d.focusDailyGoal)
+          if (Array.isArray(d.calendarEvents)) setCalendarEvents(d.calendarEvents)
           if (typeof d.focusSound === 'boolean') setFocusSound(d.focusSound)
           if (Array.isArray(d.focusGoals)) setFocusGoals(d.focusGoals)
           if (Array.isArray(d.playlists)) setPlaylists(d.playlists)
@@ -2607,8 +2652,8 @@ function App() {
       '  * Home: home:command-bar, home:kpi-portfolio, home:kpi-today, home:kpi-tasks, home:kpi-workspace, home:portfolio-card, home:progress, home:next-tasks, home:pinned-notes, home:watchlist',
       '  * Markets: markets:stats, markets:alloc, markets:portfolio-list, markets:analysis, markets:journal, markets:watchlist, markets:settings',
       '  * Tools: tools:savings, tools:savings-chart, tools:risk, tools:percent, tools:focus',
-      '  * Library: library:tasks, library:notes, library:backup',
-      '  * School: school:homework, school:grades, school:cards, school:lexicon, home:school',
+      '  * Library: library:tasks, library:calendar, library:notes, library:backup',
+      '  * School: school:homework, school:exams, school:learn, school:grades, school:cards, school:lexicon, home:school',
       '  * Einzelne Elemente: task:<titel>, note:<titel>, position:<symbol>, watch:<symbol>, widget:<titel>',
       '',
       'DEINE PROGRAMMIER- & AGENT-FÄHIGKEITEN:',
@@ -2902,9 +2947,9 @@ function App() {
         setActiveTab(input.tab)
         if (input.subview) {
           if (['portfolio', 'analysis', 'watch', 'journal', 'settings'].includes(input.subview)) setMarketView(input.subview)
-          if (['homework', 'exams', 'grades', 'cards', 'lexicon'].includes(input.subview)) setSchoolView(input.subview)
+          if (['homework', 'exams', 'learn', 'grades', 'cards', 'lexicon'].includes(input.subview)) setSchoolView(input.subview)
           if (['savings', 'risk', 'percent', 'focus'].includes(input.subview)) setToolView(input.subview)
-          if (['tasks', 'notes'].includes(input.subview)) setLibView(input.subview)
+          if (['tasks', 'calendar', 'notes'].includes(input.subview)) setLibView(input.subview)
         }
         return { ok: true, msg: `Geöffnet: ${input.tab}` }
       }
@@ -3195,9 +3240,41 @@ function App() {
   const lastRefresh = settings.lastRefresh
     ? new Date(settings.lastRefresh).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })
     : 'noch nie'
-  const todayFocusMin = focusLog.date === todayStr() ? focusLog.minutes : 0
+  const todayYmd = todayStr()
+  const todayFocusMin = Math.max(focusLog.date === todayYmd ? focusLog.minutes : 0, focusHistory[todayYmd] ?? 0)
+  const dueCardsCount = useMemo(() => {
+    const now = Date.now()
+    return cards.filter((c) => !c.dueAt || c.dueAt <= now).length
+  }, [cards])
   const sortedExams = useMemo(() => [...exams].sort((a, b) => a.date.localeCompare(b.date)), [exams])
   const nextExam = sortedExams[0] ?? null
+  const upcomingWeekItems = useMemo(() => {
+    const horizon = addDaysYmd(todayYmd, 7)
+    const rows: { id: string; date: string; time?: string; title: string; kind: 'event' | 'exam' | 'hw' | 'task' }[] = []
+    calendarEvents.forEach((ev) => {
+      if (ev.date >= todayYmd && ev.date <= horizon) {
+        rows.push({ id: `ev-${ev.id}`, date: ev.date, time: ev.startTime, title: ev.title, kind: 'event' })
+      }
+    })
+    exams.forEach((ex) => {
+      if (ex.date >= todayYmd && ex.date <= horizon) {
+        rows.push({ id: `ex-${ex.id}`, date: ex.date, title: `${ex.title} (${ex.subject})`, kind: 'exam' })
+      }
+    })
+    homework.forEach((hw) => {
+      if (!hw.done && hw.due && hw.due >= todayYmd && hw.due <= horizon) {
+        rows.push({ id: `hw-${hw.id}`, date: hw.due, title: `${hw.title} (${hw.subject})`, kind: 'hw' })
+      }
+    })
+    tasks.forEach((t) => {
+      if (!t.done && t.due && t.due >= todayYmd && t.due <= horizon) {
+        rows.push({ id: `t-${t.id}`, date: t.due, title: t.title, kind: 'task' })
+      }
+    })
+    return rows
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99:99').localeCompare(b.time ?? '99:99'))
+      .slice(0, 5)
+  }, [calendarEvents, exams, homework, tasks, todayYmd])
 
   /* ---------- Gemeinsames API-Formular (in Panel & Einstellungen nutzbar) ---------- */
   /* ---------- Schule & Analyse: abgeleitete Daten ---------- */
@@ -3291,15 +3368,18 @@ function App() {
     { id: 'journal', label: 'Trade-Journal', hint: 'Märkte', run: goTab('Markets', 'journal') },
     { id: 'homework', label: 'Hausaufgaben', hint: 'Schule', run: goTab('School', 'homework') },
     { id: 'grades', label: 'Noten & Notenrechner', hint: 'Schule', run: goTab('School', 'grades') },
+    { id: 'learn', label: 'Lern-Werkstatt & Quiz', hint: 'Schule', run: goTab('School', 'learn') },
     { id: 'cards', label: 'Lernkarten lernen', hint: 'Schule', run: goTab('School', 'cards') },
     { id: 'lexicon', label: 'Börsen-Lexikon', hint: 'Schule', run: goTab('School', 'lexicon') },
     { id: 'savings', label: 'Sparplan-Rechner', hint: 'Tools', run: goTab('Tools', 'savings') },
     { id: 'risk', label: 'Risiko & Positionsgröße', hint: 'Tools', run: goTab('Tools', 'risk') },
     { id: 'focus', label: 'Fokus-Timer', hint: 'Tools', run: goTab('Tools', 'focus') },
     { id: 'tasks', label: 'Aufgaben öffnen', hint: 'Library', run: goTab('Library', 'tasks') },
+    { id: 'calendar', label: 'Kalender öffnen', hint: 'Library', run: goTab('Library', 'calendar') },
     { id: 'notes', label: 'Notizen öffnen', hint: 'Library', run: goTab('Library', 'notes') },
     { id: 'search', label: 'Suche öffnen', hint: '/', run: goTab('Search') },
     { id: 'ai', label: 'KI-Agent öffnen', hint: 'Strg/⌘ J', run: () => setAiOpen(true) },
+    { id: 'profiles', label: 'Profile & PIN-Sperre', hint: 'Datenschutz', run: onOpenProfiles },
     { id: 'settings', label: 'Einstellungen öffnen', hint: 'App', run: () => setSettingsOpen(true) },
     { id: 'exams', label: 'Prüfungen & Countdown', hint: 'Schule', run: goTab('School', 'exams') },
     { id: 'music', label: 'Musik & Fokus-Sounds', hint: 'Navigation', run: goTab('Music') },
@@ -3857,6 +3937,61 @@ function App() {
                 </Section>
 
                 <Section
+                  title="Kalender (Nächste 7 Tage)"
+                  hi="home:calendar"
+                  aside={<Button size="sm" onClick={() => openLibrary('calendar')}>Kalender</Button>}
+                >
+                  {upcomingWeekItems.length ? (
+                    <ul className="task-list">
+                      {upcomingWeekItems.map((item) => {
+                        const d = daysUntilYmd(item.date)
+                        const label = d === 0 ? 'Heute' : d === 1 ? 'Morgen' : d !== null ? `in ${d} T.` : item.date
+                        return (
+                          <li key={item.id} className="task-row">
+                            <span className={`cal-dot ${item.kind}`} aria-hidden="true" />
+                            <span className="task-title">
+                              {item.time ? `${item.time} · ` : ''}{item.title}
+                            </span>
+                            <span className={`due-chip ${d === 0 ? 'today' : item.kind === 'exam' ? 'late' : 'soon'}`}>{label}</span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="empty">Keine anstehenden Termine, Prüfungen oder Abgaben in den nächsten 7 Tagen.</p>
+                  )}
+                </Section>
+
+                <Section
+                  title="Lern-Status"
+                  hi="home:learn"
+                  aside={
+                    <Button
+                      size="sm"
+                      variant="filled"
+                      onClick={() => {
+                        setSchoolView('learn')
+                        setActiveTab('School')
+                      }}
+                    >
+                      Quiz & Lernen
+                    </Button>
+                  }
+                >
+                  <div className="stat-list">
+                    <div>
+                      <strong>{todayFocusMin} / {focusDailyGoal}</strong>
+                      <span>Min. Tagesziel heute</span>
+                    </div>
+                    <div>
+                      <strong>{dueCardsCount}</strong>
+                      <span>fällige Lernkarten ({cards.length} gesamt)</span>
+                    </div>
+                  </div>
+                  <Progress value={todayFocusMin} max={Math.max(15, focusDailyGoal)} aria-label="Tagesziel Fortschritt" />
+                </Section>
+
+                <Section
                   title="Als Nächstes"
                   hi="home:next-tasks"
                   hiLabel="Nächste Aufgaben"
@@ -4385,6 +4520,7 @@ function App() {
                     options={[
                       { value: 'homework', label: 'Aufgaben' },
                       { value: 'exams', label: 'Prüfungen' },
+                      { value: 'learn', label: 'Lernen' },
                       { value: 'grades', label: 'Noten' },
                       { value: 'cards', label: 'Karten' },
                       { value: 'lexicon', label: 'Lexikon' },
@@ -4645,6 +4781,30 @@ function App() {
                 </div>
               )}
 
+              {schoolView === 'learn' && (
+                <Suspense fallback={<p className="empty">Lade Lern-Werkstatt…</p>}>
+                  <LearnStudio
+                    cards={cards}
+                    exams={exams}
+                    focusLog={focusLog}
+                    focusHistory={focusHistory}
+                    focusDailyGoal={focusDailyGoal}
+                    onChangeDailyGoal={setFocusDailyGoal}
+                    onRateCard={rateCardById}
+                    onStartFocus={() => {
+                      setToolView('focus')
+                      setActiveTab('Tools')
+                    }}
+                    onOpenCards={() => setSchoolView('cards')}
+                    onAskAiQuiz={(subj) => {
+                      setAiOpen(true)
+                      setAiView('chat')
+                      setAiInput(`Erstelle mir 6 Lernkarten für das Fach ${subj} zum Üben.`)
+                    }}
+                  />
+                </Suspense>
+              )}
+
               {schoolView === 'lexicon' && (
                 <div data-hi="school:lexicon" data-hi-label="Börsen-Lexikon">
                   <Input type="search" size="lg" aria-label="Begriff suchen" placeholder="Begriff suchen: KGV, ETF, Dividende …" value={lexQ} onValueChange={setLexQ} />
@@ -4824,6 +4984,7 @@ function App() {
                   onChange={setLibView}
                   options={[
                     { value: 'tasks', label: 'Aufgaben' },
+                    { value: 'calendar', label: 'Kalender' },
                     { value: 'notes', label: 'Notizen' },
                   ]}
                 />
@@ -4905,6 +5066,30 @@ function App() {
                     {visibleTasks.length === 0 && <li className="empty">Hier ist nichts.</li>}
                   </ul>
                 </div>
+              )}
+
+              {libView === 'calendar' && (
+                <Suspense fallback={<p className="empty">Lade Kalender…</p>}>
+                  <CalendarTab
+                    events={calendarEvents}
+                    tasks={tasks}
+                    homework={homework}
+                    exams={exams}
+                    onAddEvent={addCalendarEvent}
+                    onRemoveEvent={removeCalendarEvent}
+                    onToggleTask={toggleTask}
+                    onToggleHomework={toggleHomework}
+                    onOpenExamPlan={(ex) => {
+                      setAiOpen(true)
+                      setAiView('chat')
+                      setAiInput(`Erstelle mir einen kompakten Lernplan für ${ex.subject}: ${ex.title}${ex.topic ? ` (Stoff: ${ex.topic})` : ''} am ${ex.date}.`)
+                    }}
+                    onStartFocus={() => {
+                      setToolView('focus')
+                      setActiveTab('Tools')
+                    }}
+                  />
+                </Suspense>
               )}
 
               {libView === 'notes' && (
@@ -5369,6 +5554,15 @@ function App() {
       )}
 
       <div className="top-tools">
+        <Button
+          aria-label={`Profil: ${activeProfile.name}`}
+          onClick={onOpenProfiles}
+          icon={
+            <span className="profile-btn-dot" style={{ background: activeProfile.color }}>
+              {activeProfile.name.slice(0, 1).toUpperCase()}
+            </span>
+          }
+        />
         <Button icon={<SearchIcon size={18} active={activeTab === 'Search'} color="currentColor" />} aria-label="Suche (/)" onClick={() => setActiveTab('Search')} />
         <Button icon={<CommandIcon />} aria-label="Befehle (Strg/⌘ + K)" onClick={() => setPaletteOpen(true)} />
         <Button icon={<GearIcon />} aria-label="Einstellungen" onClick={() => setSettingsOpen(true)} />
@@ -5586,6 +5780,44 @@ function App() {
         />
       </div>
     </div>
+  )
+}
+
+function App() {
+  const { activeId, locked } = useProfileState()
+  const [profileOpen, setProfileOpen] = useState(false)
+  const notifyRef = useRef<(msg: string) => void>(() => {})
+
+  // Synchron setzen, damit Child-Effects (z. B. MusicTab) sofort die richtige Profil-DB lesen
+  setActiveMusicProfile(activeId)
+
+  const stopAudioForSwitch = useCallback(() => {
+    audioStore.stop()
+    audioStore.stopTrack()
+  }, [])
+
+  const bindNotify = useCallback((fn: (msg: string) => void) => {
+    notifyRef.current = fn
+  }, [])
+
+  if (locked) {
+    return <PinLockScreen />
+  }
+
+  return (
+    <>
+      <WorkspaceApp
+        key={activeId}
+        onOpenProfiles={() => setProfileOpen(true)}
+        onNotifyBridge={bindNotify}
+      />
+      <ProfileModal
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
+        onNotify={(msg) => notifyRef.current(msg)}
+        onBeforeSwitch={stopAudioForSwitch}
+      />
+    </>
   )
 }
 

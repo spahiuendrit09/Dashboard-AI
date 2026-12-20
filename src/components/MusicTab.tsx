@@ -22,6 +22,7 @@ import SplitText from './SplitText'
 import { audioStore, FOCUS_SOUNDS, useAudioState, useTrackProgress } from '../store/audioStore'
 import type { MusicPlatform, PlaylistItem } from '../types'
 import { uid, useDebouncedStored } from '../utils/storage'
+import { profileStorageKey } from '../store/profileStore'
 import {
   deleteMusicFolder,
   deleteTrackById,
@@ -133,7 +134,7 @@ const MusicTab = memo(function MusicTab({
   const [tracks, setTracks] = useState<LocalTrackMeta[]>([])
   const [loadingLib, setLoadingLib] = useState(true)
   const [importing, setImporting] = useState(false)
-  const [customFolders, setCustomFolders] = useDebouncedStored<string[]>('ws-music-folders', DEFAULT_FOLDERS, 350)
+  const [customFolders, setCustomFolders] = useDebouncedStored<string[]>(profileStorageKey('ws-music-folders'), DEFAULT_FOLDERS, 350)
   const [activeFolder, setActiveFolder] = useState<string>('ALL')
   const [newFolderName, setNewFolderName] = useState('')
   const [renamingFolder, setRenamingFolder] = useState(false)

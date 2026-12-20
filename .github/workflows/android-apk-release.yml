@@ -55,18 +55,27 @@ jobs:
           npx cap sync android
           rm -rf android/app/src/main/assets/public/assets/aistudio
 
-      - name: Restore persistent keystore (optional)
+      - name: Restore & verify persistent keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$HOME/.android/debug.keystore"
-            ls -lh "$HOME/.android/debug.keystore"
-            echo "Fester Keystore geladen."
-          else
-            echo "Kein ANDROID_KEYSTORE_BASE64 Secret gesetzt – nutze Standard-Debug-Keystore."
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 Secret fehlt! Ohne festen Keystore entsteht ein anderes Zertifikat (Signaturfehler auf dem Handy)."
+            exit 1
           fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$HOME/.android/debug.keystore"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            echo "::error::Keystore-Datei ist nach dem Base64-Decode leer."
+            exit 1
+          fi
+          KEYTOOL_OUT=$(keytool -list -v \
+            -J-Duser.language=en \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey)
+          printf '%s\n' "$KEYTOOL_OUT" | grep -E "Alias name:|Valid from:|SHA256:" || printf '%s\n' "$KEYTOOL_OUT"
+          echo "Fester Keystore geladen und verifiziert."
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
@@ -81,10 +90,28 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Rename APK
+      - name: Rename & verify APK signature
+        id: cert
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk Dashboard-AI.apk
           ls -lh Dashboard-AI.apk
+          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner"
+          if [ ! -x "$APKSIGNER" ]; then
+            APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n1)
+          fi
+          CERT_HEX=$("$APKSIGNER" verify --print-certs Dashboard-AI.apk | awk '/SHA-256 digest:/ {print toupper($NF); exit}')
+          if [ -z "$CERT_HEX" ]; then
+            echo "::error::Konnte das APK-Zertifikat nicht auslesen."
+            exit 1
+          fi
+          CERT_COLON=$(echo "$CERT_HEX" | sed 's/../&:/g; s/:$//')
+          echo "sha256=$CERT_COLON" >> "$GITHUB_OUTPUT"
+          echo "Signatur-SHA256 der APK: $CERT_COLON"
+          if [ "$CERT_COLON" != "30:22:0E:FD:9A:02:54:B9:99:66:C0:33:26:AD:D1:BE:60:DD:96:37:5D:36:C4:1E:36:02:6E:05:F1:31:4D:EE" ]; then
+            echo "::warning::Zertifikat ($CERT_COLON) weicht vom alten v1.1.0-Hash (30:22:0E:...:4D:EE) ab. Falls du noch die alte App installiert hast, einmal sauber deinstallieren und diese APK neu installieren — ab dann bleibt der Hash durch ANDROID_KEYSTORE_BASE64 immer gleich."
+          else
+            echo "::notice::Zertifikat stimmt exakt mit dem installierten Zertifikat überein."
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -128,13 +155,15 @@ jobs:
 
             Lade `Dashboard-AI.apk` herunter und installiere bzw. aktualisiere sie auf deinem Android-Gerät (oder automatisch über Obtainium).
 
+            **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
+
             ### Highlights
-            - **Originales `glisse`-Liquid-Glass-Design**: Echte gleitende `TabBar`-Linsen-Animation, `Buddy`-KI-Orb, `Silk`-Hintergrund, AI-Studio & Highlight-Overlay
-            - **Flüssigere Android-Performance**: Gestapelte `backdrop-filter`-Blurs auf Karten im `Leicht`-Modus entfernt & unnötige Endlos-Animationen pausiert
-            - **Lokaler MP3-Player & Musik-Ordner**: Eigene MP3s per **„MP3s wählen“** oder **„Ordner importieren“** hinzufügen, Ordner anlegen/umbenennen/löschen, Shuffle, Repeat, Zeitregler & erweiterter Mini-Player mit Fortschrittsbalken
-            - **Offline Fokus-Sounds & Playlists**: Regen, Lo-Fi Pad, Brown/White Noise + Lazy-Loaded Embeds (Spotify, Apple Music, YouTube, YouTube Music)
-            - **Isolierter Fokus-Timer, Schule & Habits**: Pomodoro mit Session-Zielen, Prüfungs-Countdown mit KI-Lernplan, 4-stufiges Spaced Repetition sowie Habits & Streaks
-            - **100 % Privat pro Gerät**: Alle Aufgaben, Notizen, Prüfungen, Depotdaten, API-Keys und MP3-Dateien bleiben ausschließlich lokal auf deinem Gerät (`localStorage` + `IndexedDB`)
+            - **Mehrbenutzer-Profile & PIN-Sperre**: Getrennte Profile (oben rechts) mit eigenem isolierten Speicher für Aufgaben, Notizen, Kalender, Prüfungen, Depot, API-Keys und MP3-Ordner sowie optionalem SHA-256 PIN-Schutz
+            - **Interaktiver Kalender**: Monats- und Wochenansicht unter *Library → Kalender* mit Terminen, Prüfungen, Hausaufgaben & Aufgaben sowie 7-Tage-Vorschau auf *Home*
+            - **Lern-Werkstatt & Quiz**: Neuer Bereich *Schule → Lernen* mit einstellbarem Tagesziel, 7-Tage-Fokusdiagramm, Prüfungs-Lernempfehlungen und Multiple-Choice-Quiz aus deinen Lernkarten
+            - **Lokaler MP3-Player & Musik-Ordner**: Eigene MP3s per **„MP3s wählen“** oder **„Ordner importieren“** hinzufügen, Ordner verwalten, Shuffle, Repeat, Zeitregler & Mini-Player
+            - **Originales `glisse`-Liquid-Glass-Design & 60fps-Performance**: Echte gleitende `TabBar`-Linsen-Animation, `Buddy`-KI-Orb, `Silk`-Hintergrund und leichtes Android-Rendering
+            - **100 % Privat pro Gerät & Profil**: Keine Cloud-Übertragung — alle Daten und MP3-Dateien bleiben ausschließlich lokal auf deinem Gerät
           files: Dashboard-AI.apk
           draft: false
           prerelease: false
