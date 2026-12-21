@@ -6,10 +6,10 @@
     android:background="@drawable/optimus_widget_bg"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingStart="15dp"
-    android:paddingTop="13dp"
-    android:paddingEnd="15dp"
-    android:paddingBottom="13dp">
+    android:paddingStart="18dp"
+    android:paddingTop="15dp"
+    android:paddingEnd="18dp"
+    android:paddingBottom="15dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,18 +17,11 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <FrameLayout
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:background="@drawable/widget_glass_circle">
-
-            <ImageView
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_gravity="center"
-                android:contentDescription="Marktkurs"
-                android:src="@drawable/ic_w_market" />
-        </FrameLayout>
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:contentDescription="Marktkurs"
+            android:src="@drawable/ic_w_market" />
 
         <TextView
             android:layout_width="0dp"
@@ -38,9 +31,13 @@
             android:ellipsize="end"
             android:letterSpacing="0.08"
             android:maxLines="1"
+            android:shadowColor="#66000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="4"
             android:text="PORTFOLIO"
-            android:textColor="#C8FFFFFF"
-            android:textSize="10.5sp"
+            android:textColor="#E6FFFFFF"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
@@ -62,20 +59,24 @@
         android:id="@+id/market_widget_value"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="9dp"
         android:ellipsize="end"
         android:maxLines="1"
+        android:shadowColor="#66000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="5"
         android:text="–"
         android:textColor="#FFFFFFFF"
-        android:textSize="22sp"
+        android:textSize="24sp"
         android:textStyle="bold" />
 
     <ImageView
         android:layout_width="match_parent"
         android:layout_height="0.8dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="7dp"
-        android:background="#26FFFFFF"
+        android:layout_marginTop="9dp"
+        android:layout_marginBottom="8dp"
+        android:background="#33FFFFFF"
         android:contentDescription="" />
 
     <TextView
@@ -84,7 +85,11 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="2"
+        android:shadowColor="#55000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
         android:text="Noch keine Positionen"
-        android:textColor="#B8FFFFFF"
-        android:textSize="11.5sp" />
+        android:textColor="#DDFFFFFF"
+        android:textSize="12sp" />
 </LinearLayout>

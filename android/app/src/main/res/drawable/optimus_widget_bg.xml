@@ -1,64 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Outer specular glass rim (diagonal top-left to bottom-right light catch) -->
+    <!-- Outer luminous iridescent Liquid Glass rim (white -> icy cyan -> subtle violet edge shimmer) -->
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
+            <corners android:radius="28dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#CCFFFFFF"
-                android:centerColor="#26FFFFFF"
-                android:endColor="#85FFFFFF" />
+                android:startColor="#F2FFFFFF"
+                android:centerColor="#4DA5F3FC"
+                android:endColor="#B8E9D5FF" />
         </shape>
     </item>
 
-    <!-- Inner neutral frosted crystal body (no muddy purple tint) -->
+    <!-- Ultra-clear translucent neutral glass body with subtle dark veil for crisp contrast on bright wallpapers -->
     <item
-        android:left="1dp"
-        android:top="1dp"
-        android:right="1dp"
-        android:bottom="1dp">
+        android:left="1.2dp"
+        android:top="1.2dp"
+        android:right="1.2dp"
+        android:bottom="1.2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="25dp" />
+            <corners android:radius="26.8dp" />
             <gradient
-                android:angle="270"
-                android:startColor="#590B0E14"
-                android:centerColor="#450A0C12"
-                android:endColor="#5E080A0F" />
+                android:angle="300"
+                android:startColor="#3DFFFFFF"
+                android:centerColor="#1C0E172A"
+                android:endColor="#2E0F172A" />
         </shape>
     </item>
 
-    <!-- Top convex specular glass sheen -->
+    <!-- Subtle chromatic corner sheen (soft cyan/blue edge refraction) -->
     <item
-        android:left="1.5dp"
+        android:left="1.2dp"
+        android:top="1.2dp"
+        android:right="1.2dp"
+        android:bottom="1.2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="26.8dp" />
+            <gradient
+                android:angle="45"
+                android:startColor="#1F60A5FA"
+                android:centerColor="#00FFFFFF"
+                android:endColor="#29E879F9" />
+        </shape>
+    </item>
+
+    <!-- Top convex specular glass gloss -->
+    <item
+        android:left="2dp"
         android:top="1.5dp"
-        android:right="1.5dp"
-        android:bottom="20dp">
+        android:right="2dp"
+        android:bottom="28dp">
         <shape android:shape="rectangle">
             <corners
-                android:topLeftRadius="24dp"
-                android:topRightRadius="24dp"
-                android:bottomLeftRadius="12dp"
-                android:bottomRightRadius="12dp" />
+                android:topLeftRadius="25dp"
+                android:topRightRadius="25dp"
+                android:bottomLeftRadius="16dp"
+                android:bottomRightRadius="16dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#30FFFFFF"
-                android:centerColor="#0EFFFFFF"
+                android:startColor="#48FFFFFF"
+                android:centerColor="#12FFFFFF"
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>
 
-    <!-- Subtle inner bottom rim reflection -->
+    <!-- Razor-thin inner frost ring -->
     <item
-        android:left="1dp"
-        android:top="1dp"
-        android:right="1dp"
-        android:bottom="1dp">
+        android:left="1.4dp"
+        android:top="1.4dp"
+        android:right="1.4dp"
+        android:bottom="1.4dp">
         <shape android:shape="rectangle">
-            <corners android:radius="25dp" />
+            <corners android:radius="26.6dp" />
             <stroke
                 android:width="0.6dp"
-                android:color="#1FFFFFFF" />
+                android:color="#40FFFFFF" />
         </shape>
     </item>
 </layer-list>

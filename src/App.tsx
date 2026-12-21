@@ -22,7 +22,6 @@ import {
   Modal,
   Progress,
   SegmentedControl,
-  Select,
   Sheet,
   Slider,
   Switch,
@@ -47,6 +46,7 @@ import { timerStore } from './store/timerStore'
 import { audioStore, FOCUS_SOUNDS, useAudioState } from './store/audioStore'
 import { profileStorageKey, useProfileState } from './store/profileStore'
 import { setActiveMusicProfile } from './utils/musicDb'
+import { GlassDatePicker, GlassSelect } from './components/GlassPickers'
 import { hapticError, hapticSuccess, hapticTap, setHapticsEnabled } from './utils/haptics'
 import { runLocalAssistant } from './utils/localAssistant'
 import {
@@ -4152,7 +4152,7 @@ function WorkspaceApp({
         </Button>
       </div>
 
-      <Select
+      <GlassSelect
         aria-label="KI-Anbieter"
         items={PROVIDER_LIST.map((pv) => ({ value: pv, label: PROVIDERS[pv].label }))}
         value={provider}
@@ -5428,8 +5428,8 @@ function WorkspaceApp({
                 <div data-hi="school:exams" data-hi-label="Prüfungen">
                   <form className="note-form" onSubmit={addExam}>
                     <div className="task-form-row">
-                      <Select aria-label="Fach" items={SUBJECT_ITEMS} value={examForm.subject} onValueChange={(v) => setExamForm((f) => ({ ...f, subject: v }))} />
-                      <Input className="date-input" type="date" aria-label="Prüfungsdatum" value={examForm.date} onValueChange={(v) => setExamForm((f) => ({ ...f, date: v }))} />
+                      <GlassSelect aria-label="Fach" items={SUBJECT_ITEMS} value={examForm.subject} onValueChange={(v) => setExamForm((f) => ({ ...f, subject: v }))} />
+                      <GlassDatePicker className="date-input" aria-label="Prüfungsdatum" value={examForm.date} onValueChange={(v) => setExamForm((f) => ({ ...f, date: v }))} />
                     </div>
                     <Input placeholder="Prüfung / Schularbeit (z. B. 2. SA Vektoren)" value={examForm.title} onValueChange={(v) => setExamForm((f) => ({ ...f, title: v }))} />
                     <Input placeholder="Stoff / Themen (optional)" value={examForm.topic} onValueChange={(v) => setExamForm((f) => ({ ...f, topic: v }))} />
@@ -5495,8 +5495,8 @@ function WorkspaceApp({
                   >
                     <Input placeholder="Hausaufgabe, z. B. Aufgabe 5, Seite 42" value={hwForm.title} onValueChange={(v) => setHwForm((f) => ({ ...f, title: v }))} />
                     <div className="task-form-row">
-                      <Select aria-label="Fach" items={SUBJECT_ITEMS} value={hwForm.subject} onValueChange={(v) => setHwForm((f) => ({ ...f, subject: v }))} />
-                      <Input type="date" size="sm" aria-label="Fällig am" className="date-input" value={hwForm.due} onValueChange={(v) => setHwForm((f) => ({ ...f, due: v }))} />
+                      <GlassSelect aria-label="Fach" items={SUBJECT_ITEMS} value={hwForm.subject} onValueChange={(v) => setHwForm((f) => ({ ...f, subject: v }))} />
+                      <GlassDatePicker size="sm" aria-label="Fällig am" className="date-input" value={hwForm.due} onValueChange={(v) => setHwForm((f) => ({ ...f, due: v }))} />
                       <Button type="submit" variant="filled" icon={<PlusIcon />}>Hinzufügen</Button>
                     </div>
                   </form>
@@ -5543,9 +5543,9 @@ function WorkspaceApp({
                     }}
                   >
                     <div className="task-form-row">
-                      <Select aria-label="Fach" items={SUBJECT_ITEMS} value={gradeForm.subject} onValueChange={(v) => setGradeForm((f) => ({ ...f, subject: v }))} />
-                      <Select aria-label="Note" items={GRADE_ITEMS} value={gradeForm.value} onValueChange={(v) => setGradeForm((f) => ({ ...f, value: v }))} />
-                      <Select aria-label="Gewichtung" items={WEIGHT_ITEMS} value={gradeForm.weight} onValueChange={(v) => setGradeForm((f) => ({ ...f, weight: v }))} />
+                      <GlassSelect aria-label="Fach" items={SUBJECT_ITEMS} value={gradeForm.subject} onValueChange={(v) => setGradeForm((f) => ({ ...f, subject: v }))} />
+                      <GlassSelect aria-label="Note" items={GRADE_ITEMS} value={gradeForm.value} onValueChange={(v) => setGradeForm((f) => ({ ...f, value: v }))} />
+                      <GlassSelect aria-label="Gewichtung" items={WEIGHT_ITEMS} value={gradeForm.weight} onValueChange={(v) => setGradeForm((f) => ({ ...f, weight: v }))} />
                     </div>
                     <div className="task-form-row">
                       <Input placeholder="Bezeichnung, z. B. 2. Schularbeit" value={gradeForm.label} onValueChange={(v) => setGradeForm((f) => ({ ...f, label: v }))} />
@@ -5580,11 +5580,11 @@ function WorkspaceApp({
                   <div className="calc-grid">
                     <div className="labeled">
                       <span>Fach</span>
-                      <Select aria-label="Fach" items={SUBJECT_ITEMS} value={goal.subject} onValueChange={(v) => setGoal((g) => ({ ...g, subject: v }))} />
+                      <GlassSelect aria-label="Fach" items={SUBJECT_ITEMS} value={goal.subject} onValueChange={(v) => setGoal((g) => ({ ...g, subject: v }))} />
                     </div>
                     <div className="labeled">
                       <span>Gewichtung der nächsten Note</span>
-                      <Select aria-label="Gewichtung" items={WEIGHT_ITEMS} value={goal.weight} onValueChange={(v) => setGoal((g) => ({ ...g, weight: v }))} />
+                      <GlassSelect aria-label="Gewichtung" items={WEIGHT_ITEMS} value={goal.weight} onValueChange={(v) => setGoal((g) => ({ ...g, weight: v }))} />
                     </div>
                     <SliderField label="Zielschnitt" value={goal.target} onChange={(v) => setGoal((g) => ({ ...g, target: v }))} min={1} max={4} step={0.1} />
                   </div>
@@ -5633,7 +5633,7 @@ function WorkspaceApp({
                         <Stat label="Sitzt" value={String(cardsInScope.filter((c) => c.box === 3).length)} tn="up" />
                       </div>
                       <div className="list-bar">
-                        <Select
+                        <GlassSelect
                           aria-label="Fach filtern"
                           items={[{ value: 'all', label: 'Alle Fächer' }, ...cardSubjects.map((x) => ({ value: x, label: x }))]}
                           value={cardFilter}
@@ -5651,7 +5651,7 @@ function WorkspaceApp({
                         }}
                       >
                         <div className="task-form-row">
-                          <Select aria-label="Fach" items={SUBJECT_ITEMS} value={cardForm.subject} onValueChange={(v) => setCardForm((f) => ({ ...f, subject: v }))} />
+                          <GlassSelect aria-label="Fach" items={SUBJECT_ITEMS} value={cardForm.subject} onValueChange={(v) => setCardForm((f) => ({ ...f, subject: v }))} />
                         </div>
                         <Input placeholder="Vorderseite: Frage oder Begriff" value={cardForm.front} onValueChange={(v) => setCardForm((f) => ({ ...f, front: v }))} />
                         <textarea className="field" rows={2} placeholder="Rückseite: Antwort" value={cardForm.back} onChange={(e) => setCardForm((f) => ({ ...f, back: e.target.value }))} />
@@ -5901,7 +5901,7 @@ function WorkspaceApp({
                     <Input  value={taskTitle} onValueChange={(v) => setTaskTitle(v)} placeholder="Neue Aufgabe…" />
                     <div className="task-form-row">
                       <Segmented<Priority> size="sm" value={taskPrio} onChange={setTaskPrio} options={PRIORITIES} />
-                      <Input type="date" size="sm" aria-label="Fällig am" className="date-input" value={taskDue} onValueChange={setTaskDue} />
+                      <GlassDatePicker size="sm" aria-label="Fällig am" className="date-input" value={taskDue} onValueChange={setTaskDue} />
                     </div>
                     <Button type="submit" variant="filled" icon={<PlusIcon />}>Hinzufügen</Button>
                   </form>
@@ -6523,7 +6523,7 @@ function WorkspaceApp({
                 <Segmented<Priority> value={draft.prio} onChange={(v) => setDraft((d) => ({ ...d, prio: v }))} options={PRIORITIES} />
               </Field>
               <Field label="Fällig am">
-                <Input type="date" value={draft.due} onValueChange={(v) => setDraft((d) => ({ ...d, due: v }))} />
+                <GlassDatePicker aria-label="Fällig am" value={draft.due} onValueChange={(v) => setDraft((d) => ({ ...d, due: v }))} />
               </Field>
             </>
           )}

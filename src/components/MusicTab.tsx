@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Button, Glass, Input, SegmentedControl, Select, Slider } from 'glisse'
+import { Button, Glass, Input, SegmentedControl, Slider } from 'glisse'
 import {
   ExternalLink,
   FolderOpen,
@@ -28,6 +28,7 @@ import {
   deleteTrackById,
   formatDuration,
   formatFileSize,
+  getCachedTrackMeta,
   importAudioFiles,
   listTrackMeta,
   renameMusicFolder,
@@ -120,6 +121,61 @@ interface MusicTabProps {
 }
 
 const DEFAULT_FOLDERS = ['Meine Musik', 'Lernen', 'Favoriten']
+const PAGE_SIZE = 40
+
+const TrackRow = memo(function TrackRow({
+  track,
+  isCurrent,
+  isPlaying,
+  onPlayToggle,
+  onMoveClick,
+  onDelete,
+}: {
+  track: LocalTrackMeta
+  isCurrent: boolean
+  isPlaying: boolean
+  onPlayToggle: (t: LocalTrackMeta) => void
+  onMoveClick: (t: LocalTrackMeta) => void
+  onDelete: (id: string) => void
+}) {
+  return (
+    <li className={`track-row-lite${isCurrent ? ' is-current' : ''}`}>
+      <button
+        type="button"
+        className={`track-lite-play${isPlaying ? ' is-playing' : ''}`}
+        aria-label={isPlaying ? `${track.title} pausieren` : `${track.title} abspielen`}
+        onClick={() => onPlayToggle(track)}
+      >
+        {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+      </button>
+      <div className="pos-name">
+        <strong>{track.title}</strong>
+        <span>
+          {track.artist}
+          {track.duration > 0 ? ` · ${formatDuration(track.duration)}` : ''} · {formatFileSize(track.size)}
+        </span>
+      </div>
+      <div className="track-row-actions">
+        <button
+          type="button"
+          className="track-lite-chip"
+          aria-label={`Ordner für ${track.title} ändern`}
+          onClick={() => onMoveClick(track)}
+        >
+          {track.folder}
+        </button>
+        <button
+          type="button"
+          className="track-lite-del"
+          aria-label={`${track.title} löschen`}
+          onClick={() => onDelete(track.id)}
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
+    </li>
+  )
+})
 
 const MusicTab = memo(function MusicTab({
   playlists,
@@ -130,16 +186,20 @@ const MusicTab = memo(function MusicTab({
   const audio = useAudioState()
   const [view, setView] = useState<MusicView>('player')
 
-  // Local MP3 Library (100% private in IndexedDB on this device)
-  const [tracks, setTracks] = useState<LocalTrackMeta[]>([])
-  const [loadingLib, setLoadingLib] = useState(true)
+  // Local MP3 Library (100% private in IndexedDB on this device, mit Sofort-Cache)
+  const initialCache = getCachedTrackMeta()
+  const [tracks, setTracks] = useState<LocalTrackMeta[]>(() => initialCache ?? [])
+  const [loadingLib, setLoadingLib] = useState(() => initialCache === null)
   const [importing, setImporting] = useState(false)
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null)
   const [customFolders, setCustomFolders] = useDebouncedStored<string[]>(profileStorageKey('ws-music-folders'), DEFAULT_FOLDERS, 350)
   const [activeFolder, setActiveFolder] = useState<string>('ALL')
   const [newFolderName, setNewFolderName] = useState('')
   const [renamingFolder, setRenamingFolder] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
   const [trackSearch, setTrackSearch] = useState('')
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [moveTarget, setMoveTarget] = useState<LocalTrackMeta | null>(null)
 
   const filesInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
@@ -149,19 +209,22 @@ const MusicTab = memo(function MusicTab({
   const [url, setUrl] = useState('')
   const [activeEmbedId, setActiveEmbedId] = useState<string | null>(null)
 
-  const refreshLibrary = useCallback(async () => {
-    try {
-      const list = await listTrackMeta()
-      setTracks(list)
-    } catch {
-      onNotify('Lokale Musikbibliothek konnte nicht geladen werden.')
-    } finally {
-      setLoadingLib(false)
-    }
-  }, [onNotify])
+  const refreshLibrary = useCallback(
+    async (force = false) => {
+      try {
+        const list = await listTrackMeta(force)
+        setTracks(list)
+      } catch {
+        onNotify('Lokale Musikbibliothek konnte nicht geladen werden.')
+      } finally {
+        setLoadingLib(false)
+      }
+    },
+    [onNotify],
+  )
 
   useEffect(() => {
-    void refreshLibrary()
+    void refreshLibrary(false)
   }, [refreshLibrary])
 
   useEffect(() => {
@@ -171,13 +234,25 @@ const MusicTab = memo(function MusicTab({
     el.setAttribute('directory', '')
   }, [view])
 
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [activeFolder, trackSearch])
+
+  const folderCounts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const t of tracks) {
+      if (t.folder) map.set(t.folder, (map.get(t.folder) ?? 0) + 1)
+    }
+    return map
+  }, [tracks])
+
   const allFolders = useMemo(() => {
     const set = new Set<string>(customFolders)
-    tracks.forEach((t) => {
-      if (t.folder) set.add(t.folder)
-    })
+    folderCounts.forEach((_cnt, folder) => set.add(folder))
     return Array.from(set)
-  }, [customFolders, tracks])
+  }, [customFolders, folderCounts])
+
+  const folderItems = useMemo(() => allFolders.map((f) => ({ value: f, label: f })), [allFolders])
 
   const targetImportFolder = activeFolder === 'ALL' ? (allFolders[0] ?? 'Meine Musik') : activeFolder
 
@@ -194,28 +269,40 @@ const MusicTab = memo(function MusicTab({
     })
   }, [tracks, activeFolder, trackSearch])
 
+  const visibleTracks = useMemo(() => filteredTracks.slice(0, visibleCount), [filteredTracks, visibleCount])
+
   const handleImport = async (e: ChangeEvent<HTMLInputElement>, preserveRelative: boolean) => {
     const fileList = e.target.files ? Array.from(e.target.files) : []
     e.target.value = ''
     if (!fileList.length) return
     setImporting(true)
+    setImportProgress({ done: 0, total: fileList.length })
     try {
-      const added = await importAudioFiles(fileList, targetImportFolder, preserveRelative)
+      const added = await importAudioFiles(
+        fileList,
+        targetImportFolder,
+        preserveRelative,
+        (done, total) => setImportProgress({ done, total }),
+        (id, duration) => {
+          setTracks((prev) => prev.map((t) => (t.id === id ? { ...t, duration } : t)))
+        },
+      )
       if (added.length === 0) {
         onNotify('Keine Audiodateien (MP3, M4A, WAV, OGG, FLAC…) gefunden.')
       } else {
         const foundFolders = Array.from(new Set(added.map((t) => t.folder)))
         setCustomFolders((prev) => Array.from(new Set([...prev, ...foundFolders])))
-        await refreshLibrary()
+        await refreshLibrary(false)
         if (preserveRelative && foundFolders.length === 1) {
           setActiveFolder(foundFolders[0])
         }
-        onNotify(`${added.length} ${added.length === 1 ? 'Titel' : 'Titel'} lokal gespeichert.`)
+        onNotify(`${added.length} Titel sofort lokal gespeichert.`)
       }
     } catch {
       onNotify('Import fehlgeschlagen – evtl. ist der Gerätespeicher voll.')
     } finally {
       setImporting(false)
+      setImportProgress(null)
     }
   }
 
@@ -272,27 +359,44 @@ const MusicTab = memo(function MusicTab({
     }
   }
 
-  const handleDeleteTrack = async (id: string) => {
-    try {
-      await deleteTrackById(id)
-      audioStore.syncRemovedTracks([id])
-      setTracks((prev) => prev.filter((t) => t.id !== id))
-      onNotify('Titel gelöscht.')
-    } catch {
-      onNotify('Titel konnte nicht gelöscht werden.')
-    }
-  }
+  const handleDeleteTrack = useCallback(
+    async (id: string) => {
+      try {
+        await deleteTrackById(id)
+        audioStore.syncRemovedTracks([id])
+        setTracks((prev) => prev.filter((t) => t.id !== id))
+        onNotify('Titel gelöscht.')
+      } catch {
+        onNotify('Titel konnte nicht gelöscht werden.')
+      }
+    },
+    [onNotify],
+  )
 
-  const handleMoveTrack = async (id: string, folder: string) => {
-    try {
-      await updateTrackMeta(id, { folder })
-      audioStore.syncUpdatedTrack(id, { folder })
-      setTracks((prev) => prev.map((t) => (t.id === id ? { ...t, folder } : t)))
-      onNotify(`Verschoben nach „${folder}“.`)
-    } catch {
-      onNotify('Verschieben fehlgeschlagen.')
+  const handleMoveTrack = useCallback(
+    async (id: string, folder: string) => {
+      try {
+        await updateTrackMeta(id, { folder })
+        audioStore.syncUpdatedTrack(id, { folder })
+        setTracks((prev) => prev.map((t) => (t.id === id ? { ...t, folder } : t)))
+        onNotify(`Verschoben nach „${folder}“.`)
+      } catch {
+        onNotify('Verschieben fehlgeschlagen.')
+      }
+    },
+    [onNotify],
+  )
+
+  const filteredTracksRef = useRef(filteredTracks)
+  filteredTracksRef.current = filteredTracks
+  const handleRowPlayToggle = useCallback((t: LocalTrackMeta) => {
+    const cur = audioStore.getState().currentTrack
+    if (cur?.id === t.id) {
+      audioStore.toggleTrackPlay()
+    } else {
+      void audioStore.playTrack(t, filteredTracksRef.current)
     }
-  }
+  }, [])
 
   const handleAddPlaylist = (e: FormEvent) => {
     e.preventDefault()
@@ -463,7 +567,11 @@ const MusicTab = memo(function MusicTab({
                   disabled={importing}
                   onClick={() => filesInputRef.current?.click()}
                 >
-                  {importing ? 'Importiert…' : 'MP3s wählen'}
+                  {importing
+                    ? importProgress
+                      ? `Import ${importProgress.done}/${importProgress.total}…`
+                      : 'Importiert…'
+                    : 'MP3s wählen'}
                 </Button>
                 <Button
                   size="sm"
@@ -484,19 +592,16 @@ const MusicTab = memo(function MusicTab({
               >
                 Alle ({tracks.length})
               </button>
-              {allFolders.map((folder) => {
-                const count = tracks.filter((t) => t.folder === folder).length
-                return (
-                  <button
-                    key={folder}
-                    type="button"
-                    className={`preset-chip${activeFolder === folder ? ' is-active' : ''}`}
-                    onClick={() => setActiveFolder(folder)}
-                  >
-                    {folder} ({count})
-                  </button>
-                )
-              })}
+              {allFolders.map((folder) => (
+                <button
+                  key={folder}
+                  type="button"
+                  className={`preset-chip${activeFolder === folder ? ' is-active' : ''}`}
+                  onClick={() => setActiveFolder(folder)}
+                >
+                  {folder} ({folderCounts.get(folder) ?? 0})
+                </button>
+              ))}
             </div>
 
             <form className="quick-form" onSubmit={handleCreateFolder}>
@@ -552,50 +657,62 @@ const MusicTab = memo(function MusicTab({
                   : 'Keine passenden Titel in diesem Ordner gefunden.'}
               </p>
             ) : (
-              <ul className="task-list scroll">
-                {filteredTracks.map((t) => {
-                  const isCurrent = audio.currentTrack?.id === t.id
-                  const isPlaying = isCurrent && audio.trackPlaying
-                  return (
-                    <li key={t.id} className={`track-row${isCurrent ? ' is-current' : ''}`}>
-                      <Button
-                        size="sm"
-                        variant={isPlaying ? 'filled' : 'glass'}
-                        icon={isPlaying ? <Pause size={14} /> : <Play size={14} />}
-                        aria-label={isPlaying ? `${t.title} pausieren` : `${t.title} abspielen`}
-                        onClick={() => {
-                          if (isCurrent) {
-                            audioStore.toggleTrackPlay()
-                          } else {
-                            void audioStore.playTrack(t, filteredTracks)
-                          }
-                        }}
+              <>
+                <ul className="task-list scroll">
+                  {visibleTracks.map((t) => {
+                    const isCurrent = audio.currentTrack?.id === t.id
+                    return (
+                      <TrackRow
+                        key={t.id}
+                        track={t}
+                        isCurrent={isCurrent}
+                        isPlaying={isCurrent && audio.trackPlaying}
+                        onPlayToggle={handleRowPlayToggle}
+                        onMoveClick={setMoveTarget}
+                        onDelete={(id) => void handleDeleteTrack(id)}
                       />
-                      <div className="pos-name">
-                        <strong>{t.title}</strong>
-                        <span>
-                          {t.artist} · {formatDuration(t.duration)} · {formatFileSize(t.size)}
-                        </span>
-                      </div>
-                      <div className="track-row-actions">
-                        <Select
-                          size="sm"
-                          aria-label={`Ordner für ${t.title}`}
-                          items={allFolders.map((f) => ({ value: f, label: f }))}
-                          value={t.folder}
-                          onValueChange={(nextFolder) => void handleMoveTrack(t.id, nextFolder)}
-                        />
-                        <Button
-                          size="sm"
-                          icon={<Trash2 size={14} />}
-                          aria-label={`${t.title} löschen`}
-                          onClick={() => void handleDeleteTrack(t.id)}
-                        />
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
+                    )
+                  })}
+                </ul>
+                {filteredTracks.length > visibleCount && (
+                  <button
+                    type="button"
+                    className="track-load-more"
+                    onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                  >
+                    Weitere {Math.min(PAGE_SIZE, filteredTracks.length - visibleCount)} von {filteredTracks.length - visibleCount} Titeln anzeigen
+                  </button>
+                )}
+              </>
+            )}
+
+            {moveTarget && (
+              <div className="gp-overlay" role="dialog" aria-modal="true" aria-label="Ordner wählen" onClick={() => setMoveTarget(null)}>
+                <div className="gp-sheet" onClick={(e) => e.stopPropagation()}>
+                  <div className="gp-head">
+                    <strong>Verschieben: {moveTarget.title}</strong>
+                  </div>
+                  <div className="gp-list">
+                    {folderItems.map((item) => {
+                      const active = item.value === moveTarget.folder
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          className={`gp-option${active ? ' is-active' : ''}`}
+                          onClick={() => {
+                            const id = moveTarget.id
+                            setMoveTarget(null)
+                            if (!active) void handleMoveTrack(id, item.value)
+                          }}
+                        >
+                          <span>{item.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
             )}
 
             <p className="hint nomargin">

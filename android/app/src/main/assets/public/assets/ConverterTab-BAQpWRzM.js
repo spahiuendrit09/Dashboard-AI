@@ -1,4 +1,4 @@
-import { C as hapticTap, G as Select, H as Input, J as require_react, V as Glass, W as SegmentedControl, q as require_jsx_runtime } from "./index-udtUZWi8.js";
+import { $ as require_react, E as hapticTap, J as Input, Q as require_jsx_runtime, X as SegmentedControl, q as Glass, s as GlassSelect } from "./index-BEaIuDkb.js";
 // src/components/ConverterTab.tsx
 var import_react = require_react();
 var import_jsx_runtime = require_jsx_runtime();
@@ -347,13 +347,13 @@ var ConverterTab_default = import_react.memo(function ConverterTab() {
 									value: unitVal,
 									onValueChange: setUnitVal
 								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+								/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 									"aria-label": "Von",
 									items: unitItems,
 									value: fromUnit,
 									onValueChange: setFromUnit
 								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+								/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 									"aria-label": "Nach",
 									items: unitItems,
 									value: toUnit,

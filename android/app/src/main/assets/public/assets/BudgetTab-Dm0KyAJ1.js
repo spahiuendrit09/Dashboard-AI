@@ -1,4 +1,4 @@
-import { C as hapticTap, E as Trash2, G as Select, H as Input, J as require_react, M as Plus, S as hapticSuccess, U as Progress, V as Glass, W as SegmentedControl, i as todayStr, q as require_jsx_runtime, w as Wallet, z as Button } from "./index-udtUZWi8.js";
+import { $ as require_react, D as Wallet, E as hapticTap, F as Plus, G as Button, J as Input, Q as require_jsx_runtime, T as hapticSuccess, X as SegmentedControl, Y as Progress, i as todayStr, k as Trash2, q as Glass, s as GlassSelect } from "./index-BEaIuDkb.js";
 // src/components/BudgetTab.tsx
 var import_react = require_react();
 var import_jsx_runtime = require_jsx_runtime();
@@ -232,7 +232,7 @@ var BudgetTab_default = import_react.memo(function BudgetTab({ entries, monthlyL
 								placeholder: "Betrag",
 								value: amount,
 								onValueChange: setAmount
-							}), /* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+							}), /* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 								"aria-label": "Kategorie",
 								items: CATEGORIES,
 								value: category,

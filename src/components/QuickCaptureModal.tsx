@@ -1,5 +1,6 @@
 import { memo, useState, type FormEvent } from 'react'
-import { Button, Input, Modal, SegmentedControl, Select } from 'glisse'
+import { Button, Input, Modal, SegmentedControl } from 'glisse'
+import { GlassDatePicker, GlassSelect, GlassTimePicker } from './GlassPickers'
 import { Plus } from 'lucide-react'
 import type { CalendarCategory, CalendarEvent, Priority } from '../types'
 import { todayStr } from '../utils/storage'
@@ -145,29 +146,29 @@ export const QuickCaptureModal = memo(function QuickCaptureModal({
               value={prio}
               onValueChange={(v) => setPrio(v as Priority)}
             />
-            <Input type="date" size="sm" aria-label="Fällig am" className="date-input" value={due} onValueChange={setDue} />
+            <GlassDatePicker size="sm" aria-label="Fällig am" className="date-input" value={due} onValueChange={setDue} />
           </div>
         )}
 
         {kind === 'homework' && (
           <div className="cal-form-row">
-            <Select
+            <GlassSelect
               size="sm"
               aria-label="Fach"
               items={subjectItems}
               value={subject}
               onValueChange={setSubject}
             />
-            <Input type="date" size="sm" aria-label="Fällig am" value={due} onValueChange={setDue} />
+            <GlassDatePicker size="sm" aria-label="Fällig am" value={due} onValueChange={setDue} />
           </div>
         )}
 
         {kind === 'event' && (
           <>
             <div className="cal-form-row">
-              <Input type="date" size="sm" aria-label="Datum" value={due} onValueChange={setDue} />
-              <Input type="time" size="sm" aria-label="Startzeit" value={time} onValueChange={setTime} />
-              <Select
+              <GlassDatePicker size="sm" aria-label="Datum" value={due} onValueChange={setDue} />
+              <GlassTimePicker size="sm" aria-label="Startzeit" value={time} onValueChange={setTime} />
+              <GlassSelect
                 size="sm"
                 aria-label="Kategorie"
                 items={CAT_ITEMS}

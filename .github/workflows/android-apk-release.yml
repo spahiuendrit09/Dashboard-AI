@@ -158,10 +158,10 @@ jobs:
             **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
 
             ### Highlights
-            - **„Hey Optimus“ Aufwecken & Hintergrund-Modus (neu)**: Verbesserte deutsche/englische Wake-Word-Erkennung (5 Alternativen + On-Device-Sprachdienst) plus neuer nativer Hintergrund-Dienst (`OptimusWakeService`) — ruf Optimus jetzt auch vom Startbildschirm oder aus anderen Apps heraus!
-            - **Crystal Liquid-Glass Widgets (alle 4 neu gestaltet)**: Neutrales, klares frosted Glas mit diagonalem Specular-Rand & Gloss-Sheen (ohne Lila-Stich) und gestochen scharfen monochromen Vektor-Icons statt System-Emojis
-            - **Spotify-artiges Musik-Widget**: Glas-Cover-Kachel, Fortschrittsbalken mit Laufzeit, **Shuffle**, **Zurück**, **Play/Pause**, **Weiter** & **Repeat** — steuerbar direkt am Startbildschirm ohne App-Wechsel (responsiv für 4×1 & 4×2)
-            - **Samsung Quick-Settings & Sperrbildschirm Media-Player**: Echte native `MediaSessionCompat`-Integration (`MusicMediaService`) mit Glas-Cover, Live-Seekbar, **Shuffle**, **Zurück**, **Play/Pause**, **Weiter** & **Repeat** direkt im Samsung Media-Player
+            - **Liquid-Glass Dropdowns, Kalender & Uhrzeit-Picker (neu)**: Alle grauen nativen Android-Popups (Fächer, Kategorien, Datum & Zeit) wurden komplett durch eigene, transparente Liquid-Glass-Sheets ersetzt
+            - **Widgets im klaren Crystal-Glass-Look**: Alle 4 Startbildschirm-Widgets (Musik, Optimus, Kalender, Portfolio) nutzen jetzt extrem klares, iriszierendes Glas mit feinem Lichtrand, schwebenden weißen Vektor-Icons (ohne störende Kreise) und Restzeit-Anzeige (`-2:31`)
+            - **Turbo-Musik-Bibliothek ohne Lag**: Sofortiger In-Memory-Cache, nicht-blockierender Batch-MP3-Import mit Fortschrittsanzeige, Hintergrund-Dauererkennung, leichtgewichtige 60-fps-Zeilen & automatisches Nachladen für große Musiksammlungen
+            - **„Hey Optimus“ & Samsung Media-Player**: Verbessertes Aufwecken (inkl. Hintergrund-Modus) und volle Spotify-Steuerung im Samsung Quick-Settings-/Sperrbildschirm-Player
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

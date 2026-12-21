@@ -1,4 +1,4 @@
-import { D as Timer, G as Select, J as require_react, K as Slider, L as createLucideIcon, O as Sparkles, S as hapticSuccess, U as Progress, V as Glass, i as todayStr, j as RotateCcw, n as daysUntilYmd, q as require_jsx_runtime, r as fmtMinutes, t as addDaysYmd, x as hapticError, z as Button } from "./index-udtUZWi8.js";
+import { $ as require_react, A as Timer, G as Button, P as RotateCcw, Q as require_jsx_runtime, T as hapticSuccess, U as createLucideIcon, Y as Progress, Z as Slider, i as todayStr, j as Sparkles, n as daysUntilYmd, q as Glass, r as fmtMinutes, s as GlassSelect, t as addDaysYmd, w as hapticError } from "./index-BEaIuDkb.js";
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -488,7 +488,7 @@ var LearnStudio = import_react.memo(function LearnStudio({ cards, exams, focusLo
 						})]
 					}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 						className: "bento-head-actions",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 							size: "sm",
 							"aria-label": "Quiz-Fach",
 							items: subjects,

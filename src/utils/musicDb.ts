@@ -1,8 +1,7 @@
 /**
  * Lokale, 100% private IndexedDB-Musikbibliothek (pro Gerät isoliert).
- * Es werden niemals MP3-Dateien an einen Server gesendet.
- * Metadaten werden getrennt von den Audio-Blobs gespeichert, damit die
- * Ordner- und Titellisten blitzschnell laden und wenig RAM verbrauchen.
+ * Metadaten werden getrennt von den Audio-Blobs gespeichert UND im Speicher gecacht,
+ * damit die Musikbibliothek sofort lädt und auch bei vielen MP3s nicht laggt.
  */
 
 export interface LocalTrackMeta {
@@ -30,6 +29,8 @@ const BLOB_STORE = 'tracks_blob'
 let activeProfileId = 'default'
 let dbPromise: Promise<IDBDatabase> | null = null
 let activeDbInstance: IDBDatabase | null = null
+let metaCache: LocalTrackMeta[] | null = null
+let metaCacheProfile = ''
 
 function dbNameForProfile(profileId: string): string {
   return !profileId || profileId === 'default' ? DEFAULT_DB_NAME : `ws-local-music-p-${profileId}`
@@ -39,6 +40,8 @@ export function setActiveMusicProfile(profileId: string) {
   const safe = profileId || 'default'
   if (safe === activeProfileId) return
   activeProfileId = safe
+  metaCache = null
+  metaCacheProfile = ''
   if (activeDbInstance) {
     try { activeDbInstance.close() } catch { /* ignore */ }
     activeDbInstance = null
@@ -46,13 +49,21 @@ export function setActiveMusicProfile(profileId: string) {
   dbPromise = null
 }
 
+export function getCachedTrackMeta(): LocalTrackMeta[] | null {
+  return metaCacheProfile === activeProfileId ? metaCache : null
+}
+
 export function deleteMusicDatabase(profileId: string): Promise<void> {
   if (!profileId || profileId === 'default') return Promise.resolve()
   const name = dbNameForProfile(profileId)
-  if (profileId === activeProfileId && activeDbInstance) {
-    try { activeDbInstance.close() } catch { /* ignore */ }
-    activeDbInstance = null
-    dbPromise = null
+  if (profileId === activeProfileId) {
+    metaCache = null
+    metaCacheProfile = ''
+    if (activeDbInstance) {
+      try { activeDbInstance.close() } catch { /* ignore */ }
+      activeDbInstance = null
+      dbPromise = null
+    }
   }
   return new Promise((resolve) => {
     try {
@@ -106,35 +117,36 @@ function cleanTrackTitle(fileName: string): { title: string; artist: string } {
   return { artist: 'Lokale Datei', title: withoutExt || 'Unbenannter Titel' }
 }
 
-function probeDuration(file: File): Promise<number> {
+function probeDurationFast(blob: Blob): Promise<number> {
   return new Promise((resolve) => {
-    const url = URL.createObjectURL(file)
+    const url = URL.createObjectURL(blob)
     const audio = new Audio()
     let done = false
     const finish = (sec: number) => {
       if (done) return
       done = true
+      window.clearTimeout(timer)
+      audio.onloadedmetadata = null
+      audio.onerror = null
       audio.removeAttribute('src')
       audio.load()
       URL.revokeObjectURL(url)
       resolve(Number.isFinite(sec) && sec > 0 ? sec : 0)
     }
-    const timer = window.setTimeout(() => finish(0), 2500)
+    const timer = window.setTimeout(() => finish(0), 1200)
     audio.preload = 'metadata'
-    audio.onloadedmetadata = () => {
-      window.clearTimeout(timer)
-      finish(audio.duration)
-    }
-    audio.onerror = () => {
-      window.clearTimeout(timer)
-      finish(0)
-    }
+    audio.onloadedmetadata = () => finish(audio.duration)
+    audio.onerror = () => finish(0)
     audio.src = url
   })
 }
 
-export async function listTrackMeta(): Promise<LocalTrackMeta[]> {
+export async function listTrackMeta(forceRefresh = false): Promise<LocalTrackMeta[]> {
+  if (!forceRefresh && metaCache && metaCacheProfile === activeProfileId) {
+    return metaCache
+  }
   const db = await openDb()
+  const profileSnapshot = activeProfileId
   return new Promise((resolve, reject) => {
     const tx = db.transaction(META_STORE, 'readonly')
     const store = tx.objectStore(META_STORE)
@@ -142,6 +154,10 @@ export async function listTrackMeta(): Promise<LocalTrackMeta[]> {
     req.onsuccess = () => {
       const items = (req.result as LocalTrackMeta[]) ?? []
       items.sort((a, b) => b.createdAt - a.createdAt)
+      if (profileSnapshot === activeProfileId) {
+        metaCache = items
+        metaCacheProfile = profileSnapshot
+      }
       resolve(items)
     }
     req.onerror = () => reject(req.error)
@@ -165,6 +181,8 @@ export async function importAudioFiles(
   files: File[],
   defaultFolder: string,
   preserveRelativeFolder: boolean,
+  onProgress?: (done: number, total: number) => void,
+  onDurationResolved?: (id: string, duration: number) => void,
 ): Promise<LocalTrackMeta[]> {
   const audioFiles = files.filter((f) => {
     const typeOk = f.type.startsWith('audio/')
@@ -176,50 +194,110 @@ export async function importAudioFiles(
   const db = await openDb()
   const created: LocalTrackMeta[] = []
   const now = Date.now()
+  const BATCH_SIZE = 8
 
-  for (let i = 0; i < audioFiles.length; i++) {
-    const file = audioFiles[i]
-    let folder = defaultFolder.trim() || 'Meine Musik'
-    if (preserveRelativeFolder) {
-      const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || ''
-      const segs = rel.split('/').filter(Boolean)
-      if (segs.length >= 2) folder = segs[segs.length - 2].trim() || folder
-    }
-
-    const { title, artist } = cleanTrackTitle(file.name)
-    const duration = await probeDuration(file)
-    const id =
-      typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-
-    const meta: LocalTrackMeta = {
-      id,
-      title,
-      artist,
-      folder,
-      fileName: file.name,
-      mimeType: file.type || 'audio/mpeg',
-      size: file.size,
-      duration,
-      createdAt: now + i,
-    }
+  // Sofortiger Batch-Import OHNE blockierendes Audio-Laden pro Datei!
+  for (let start = 0; start < audioFiles.length; start += BATCH_SIZE) {
+    const slice = audioFiles.slice(start, start + BATCH_SIZE)
+    const batchItems: { meta: LocalTrackMeta; file: File }[] = slice.map((file, idx) => {
+      let folder = defaultFolder.trim() || 'Meine Musik'
+      if (preserveRelativeFolder) {
+        const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || ''
+        const segs = rel.split('/').filter(Boolean)
+        if (segs.length >= 2) folder = segs[segs.length - 2].trim() || folder
+      }
+      const { title, artist } = cleanTrackTitle(file.name)
+      const id =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      return {
+        file,
+        meta: {
+          id,
+          title,
+          artist,
+          folder,
+          fileName: file.name,
+          mimeType: file.type || 'audio/mpeg',
+          size: file.size,
+          duration: 0,
+          createdAt: now + start + idx,
+        },
+      }
+    })
 
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite')
-      tx.objectStore(META_STORE).put(meta)
-      tx.objectStore(BLOB_STORE).put({ id, blob: file } satisfies LocalTrackBlob)
+      const metaStore = tx.objectStore(META_STORE)
+      const blobStore = tx.objectStore(BLOB_STORE)
+      for (const item of batchItems) {
+        metaStore.put(item.meta)
+        blobStore.put({ id: item.meta.id, blob: item.file } satisfies LocalTrackBlob)
+      }
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
     })
 
-    created.push(meta)
+    for (const item of batchItems) created.push(item.meta)
+    onProgress?.(created.length, audioFiles.length)
+    // UI kurz atmen lassen -> kein Einfrieren bei großen Ordnern
+    await new Promise((r) => window.setTimeout(r, 0))
+  }
+
+  // In-Memory-Cache direkt aktualisieren
+  if (metaCache && metaCacheProfile === activeProfileId) {
+    metaCache = [...created, ...metaCache].sort((a, b) => b.createdAt - a.createdAt)
+  }
+
+  // Songlängen leise im Hintergrund nachladen (einzeln, ohne UI-Lag)
+  if (created.length <= 80) {
+    const queue = created.map((m, i) => ({ id: m.id, file: audioFiles[i] }))
+    void (async () => {
+      for (const entry of queue) {
+        if (!entry.file) continue
+        const sec = await probeDurationFast(entry.file)
+        if (sec > 0) {
+          await updateTrackDuration(entry.id, sec).catch(() => {})
+          onDurationResolved?.(entry.id, sec)
+        }
+        await new Promise((r) => window.setTimeout(r, 40))
+      }
+    })()
   }
 
   return created
 }
 
+export async function updateTrackDuration(id: string, duration: number): Promise<void> {
+  if (!Number.isFinite(duration) || duration <= 0) return
+  if (metaCache && metaCacheProfile === activeProfileId) {
+    metaCache = metaCache.map((t) => (t.id === id ? { ...t, duration } : t))
+  }
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(META_STORE, 'readwrite')
+    const store = tx.objectStore(META_STORE)
+    const getReq = store.get(id)
+    getReq.onsuccess = () => {
+      const current = getReq.result as LocalTrackMeta | undefined
+      if (!current) {
+        resolve()
+        return
+      }
+      if (Math.abs((current.duration || 0) - duration) >= 1) {
+        store.put({ ...current, duration })
+      }
+    }
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
+}
+
 export async function updateTrackMeta(id: string, patch: Partial<Pick<LocalTrackMeta, 'title' | 'artist' | 'folder'>>): Promise<void> {
+  if (metaCache && metaCacheProfile === activeProfileId) {
+    metaCache = metaCache.map((t) => (t.id === id ? { ...t, ...patch } : t))
+  }
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(META_STORE, 'readwrite')
@@ -239,6 +317,9 @@ export async function updateTrackMeta(id: string, patch: Partial<Pick<LocalTrack
 }
 
 export async function deleteTrackById(id: string): Promise<void> {
+  if (metaCache && metaCacheProfile === activeProfileId) {
+    metaCache = metaCache.filter((t) => t.id !== id)
+  }
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite')
@@ -252,6 +333,9 @@ export async function deleteTrackById(id: string): Promise<void> {
 export async function renameMusicFolder(oldName: string, newName: string): Promise<void> {
   const clean = newName.trim()
   if (!clean || clean === oldName) return
+  if (metaCache && metaCacheProfile === activeProfileId) {
+    metaCache = metaCache.map((t) => (t.folder === oldName ? { ...t, folder: clean } : t))
+  }
   const db = await openDb()
   return new Promise((resolve, reject) => {
     const tx = db.transaction(META_STORE, 'readwrite')
@@ -288,7 +372,13 @@ export async function deleteMusicFolder(folderName: string): Promise<string[]> {
         }
       })
     }
-    tx.oncomplete = () => resolve(removedIds)
+    tx.oncomplete = () => {
+      if (metaCache && metaCacheProfile === activeProfileId && removedIds.length) {
+        const set = new Set(removedIds)
+        metaCache = metaCache.filter((t) => !set.has(t.id))
+      }
+      resolve(removedIds)
+    }
     tx.onerror = () => reject(tx.error)
   })
 }

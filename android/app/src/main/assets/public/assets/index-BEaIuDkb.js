@@ -18064,63 +18064,6 @@ var SegmentedControl = /* @__PURE__ */ import_react.forwardRef(function Segmente
 		...props
 	});
 });
-/**
-* A button of glass that shows one choice and pops up the rest, as a macOS
-* pop-up button. The list is the browser's own, so it's the system's on a
-* phone, and it labels and submits as a select.
-*/
-var Select = /* @__PURE__ */ import_react.forwardRef(function Select({ items, value: controlled, defaultValue, onValueChange, size, className, style, ...props }, forwardedRef) {
-	const rootRef = import_react.useRef(null);
-	const selectRef = import_react.useRef(null);
-	import_react.useImperativeHandle(forwardedRef, () => selectRef.current);
-	useRefraction(rootRef);
-	const initial = defaultValue ?? items[0]?.value ?? "";
-	const [value, setValue] = useControllable(controlled, initial, onValueChange);
-	const latest = import_react.useRef({
-		value,
-		initial,
-		setValue
-	});
-	latest.current = {
-		value,
-		initial,
-		setValue
-	};
-	import_react.useEffect(() => {
-		const select = selectRef.current;
-		const form = select.form;
-		if (!form) return;
-		const reset = () => setTimeout(() => {
-			const { value, initial, setValue } = latest.current;
-			if (value !== initial) setValue(initial);
-			select.value = initial;
-		});
-		form.addEventListener("reset", reset);
-		return () => form.removeEventListener("reset", reset);
-	}, []);
-	return /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
-		ref: rootRef,
-		className: cx("lg-glass lg-select", className),
-		style,
-		"data-disabled": props.disabled ? "" : void 0,
-		"data-size": size,
-		children: [/* @__PURE__ */ import_jsx_runtime.jsx("select", {
-			ref: selectRef,
-			value,
-			onChange: (event) => setValue(event.target.value),
-			...props,
-			children: items.map((item) => /* @__PURE__ */ import_jsx_runtime.jsx("option", {
-				value: item.value,
-				disabled: item.disabled,
-				children: item.label
-			}, item.value))
-		}), /* @__PURE__ */ import_jsx_runtime.jsx("svg", {
-			viewBox: "0 0 16 16",
-			"aria-hidden": "true",
-			children: /* @__PURE__ */ import_jsx_runtime.jsx("path", { d: "m5 6.5 3-3 3 3M5 9.5l3 3 3-3" })
-		})]
-	});
-});
 var CLOSE = .25;
 var FLICK = .4;
 var SLOP = 4;
@@ -19610,6 +19553,61 @@ var Calendar = createLucideIcon("calendar", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Check$1 = createLucideIcon("check", [["path", {
+	d: "M20 6 9 17l-5-5",
+	key: "1gmf2c"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ChevronDown = createLucideIcon("chevron-down", [["path", {
+	d: "m6 9 6 6 6-6",
+	key: "qrunsl"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ChevronLeft = createLucideIcon("chevron-left", [["path", {
+	d: "m15 18-6-6 6-6",
+	key: "1wnfg3"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ChevronRight = createLucideIcon("chevron-right", [["path", {
+	d: "m9 18 6-6-6-6",
+	key: "mthhwq"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Clock = createLucideIcon("clock", [["path", {
+	d: "M12 6v6l4 2",
+	key: "mmk7yg"
+}], ["circle", {
+	cx: "12",
+	cy: "12",
+	r: "10",
+	key: "1mglay"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Droplets = createLucideIcon("droplets", [["path", {
 	d: "M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z",
 	key: "1ptgy4"
@@ -21018,6 +21016,8 @@ var BLOB_STORE = "tracks_blob";
 var activeProfileId = "default";
 var dbPromise = null;
 var activeDbInstance = null;
+var metaCache = null;
+var metaCacheProfile = "";
 function dbNameForProfile(profileId) {
 	return !profileId || profileId === "default" ? DEFAULT_DB_NAME : `ws-local-music-p-${profileId}`;
 }
@@ -21025,6 +21025,8 @@ function setActiveMusicProfile(profileId) {
 	const safe = profileId || "default";
 	if (safe === activeProfileId) return;
 	activeProfileId = safe;
+	metaCache = null;
+	metaCacheProfile = "";
 	if (activeDbInstance) {
 		try {
 			activeDbInstance.close();
@@ -21033,15 +21035,22 @@ function setActiveMusicProfile(profileId) {
 	}
 	dbPromise = null;
 }
+function getCachedTrackMeta() {
+	return metaCacheProfile === activeProfileId ? metaCache : null;
+}
 function deleteMusicDatabase(profileId) {
 	if (!profileId || profileId === "default") return Promise.resolve();
 	const name = dbNameForProfile(profileId);
-	if (profileId === activeProfileId && activeDbInstance) {
-		try {
-			activeDbInstance.close();
-		} catch {}
-		activeDbInstance = null;
-		dbPromise = null;
+	if (profileId === activeProfileId) {
+		metaCache = null;
+		metaCacheProfile = "";
+		if (activeDbInstance) {
+			try {
+				activeDbInstance.close();
+			} catch {}
+			activeDbInstance = null;
+			dbPromise = null;
+		}
 	}
 	return new Promise((resolve) => {
 		try {
@@ -21091,39 +21100,42 @@ function cleanTrackTitle(fileName) {
 		title: withoutExt || "Unbenannter Titel"
 	};
 }
-function probeDuration(file) {
+function probeDurationFast(blob) {
 	return new Promise((resolve) => {
-		const url = URL.createObjectURL(file);
+		const url = URL.createObjectURL(blob);
 		const audio = new Audio();
 		let done = false;
 		const finish = (sec) => {
 			if (done) return;
 			done = true;
+			window.clearTimeout(timer);
+			audio.onloadedmetadata = null;
+			audio.onerror = null;
 			audio.removeAttribute("src");
 			audio.load();
 			URL.revokeObjectURL(url);
 			resolve(Number.isFinite(sec) && sec > 0 ? sec : 0);
 		};
-		const timer = window.setTimeout(() => finish(0), 2500);
+		const timer = window.setTimeout(() => finish(0), 1200);
 		audio.preload = "metadata";
-		audio.onloadedmetadata = () => {
-			window.clearTimeout(timer);
-			finish(audio.duration);
-		};
-		audio.onerror = () => {
-			window.clearTimeout(timer);
-			finish(0);
-		};
+		audio.onloadedmetadata = () => finish(audio.duration);
+		audio.onerror = () => finish(0);
 		audio.src = url;
 	});
 }
-async function listTrackMeta() {
+async function listTrackMeta(forceRefresh = false) {
+	if (!forceRefresh && metaCache && metaCacheProfile === activeProfileId) return metaCache;
 	const db = await openDb();
+	const profileSnapshot = activeProfileId;
 	return new Promise((resolve, reject) => {
 		const req = db.transaction(META_STORE, "readonly").objectStore(META_STORE).getAll();
 		req.onsuccess = () => {
 			const items = req.result ?? [];
 			items.sort((a, b) => b.createdAt - a.createdAt);
+			if (profileSnapshot === activeProfileId) {
+				metaCache = items;
+				metaCacheProfile = profileSnapshot;
+			}
 			resolve(items);
 		};
 		req.onerror = () => reject(req.error);
@@ -21139,7 +21151,7 @@ async function getTrackBlob(id) {
 		req.onerror = () => reject(req.error);
 	});
 }
-async function importAudioFiles(files, defaultFolder, preserveRelativeFolder) {
+async function importAudioFiles(files, defaultFolder, preserveRelativeFolder, onProgress, onDurationResolved) {
 	const audioFiles = files.filter((f) => {
 		const typeOk = f.type.startsWith("audio/");
 		const extOk = /\.(mp3|m4a|wav|ogg|flac|aac|opus|webm)$/i.test(f.name);
@@ -21149,42 +21161,99 @@ async function importAudioFiles(files, defaultFolder, preserveRelativeFolder) {
 	const db = await openDb();
 	const created = [];
 	const now = Date.now();
-	for (let i = 0; i < audioFiles.length; i++) {
-		const file = audioFiles[i];
-		let folder = defaultFolder.trim() || "Meine Musik";
-		if (preserveRelativeFolder) {
-			const segs = (file.webkitRelativePath || "").split("/").filter(Boolean);
-			if (segs.length >= 2) folder = segs[segs.length - 2].trim() || folder;
-		}
-		const { title, artist } = cleanTrackTitle(file.name);
-		const duration = await probeDuration(file);
-		const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-		const meta = {
-			id,
-			title,
-			artist,
-			folder,
-			fileName: file.name,
-			mimeType: file.type || "audio/mpeg",
-			size: file.size,
-			duration,
-			createdAt: now + i
-		};
+	const BATCH_SIZE = 8;
+	for (let start = 0; start < audioFiles.length; start += BATCH_SIZE) {
+		const batchItems = audioFiles.slice(start, start + BATCH_SIZE).map((file, idx) => {
+			let folder = defaultFolder.trim() || "Meine Musik";
+			if (preserveRelativeFolder) {
+				const segs = (file.webkitRelativePath || "").split("/").filter(Boolean);
+				if (segs.length >= 2) folder = segs[segs.length - 2].trim() || folder;
+			}
+			const { title, artist } = cleanTrackTitle(file.name);
+			return {
+				file,
+				meta: {
+					id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+					title,
+					artist,
+					folder,
+					fileName: file.name,
+					mimeType: file.type || "audio/mpeg",
+					size: file.size,
+					duration: 0,
+					createdAt: now + start + idx
+				}
+			};
+		});
 		await new Promise((resolve, reject) => {
 			const tx = db.transaction([META_STORE, BLOB_STORE], "readwrite");
-			tx.objectStore(META_STORE).put(meta);
-			tx.objectStore(BLOB_STORE).put({
-				id,
-				blob: file
-			});
+			const metaStore = tx.objectStore(META_STORE);
+			const blobStore = tx.objectStore(BLOB_STORE);
+			for (const item of batchItems) {
+				metaStore.put(item.meta);
+				blobStore.put({
+					id: item.meta.id,
+					blob: item.file
+				});
+			}
 			tx.oncomplete = () => resolve();
 			tx.onerror = () => reject(tx.error);
 		});
-		created.push(meta);
+		for (const item of batchItems) created.push(item.meta);
+		onProgress?.(created.length, audioFiles.length);
+		await new Promise((r) => window.setTimeout(r, 0));
+	}
+	if (metaCache && metaCacheProfile === activeProfileId) metaCache = [...created, ...metaCache].sort((a, b) => b.createdAt - a.createdAt);
+	if (created.length <= 80) {
+		const queue = created.map((m, i) => ({
+			id: m.id,
+			file: audioFiles[i]
+		}));
+		(async () => {
+			for (const entry of queue) {
+				if (!entry.file) continue;
+				const sec = await probeDurationFast(entry.file);
+				if (sec > 0) {
+					await updateTrackDuration(entry.id, sec).catch(() => {});
+					onDurationResolved?.(entry.id, sec);
+				}
+				await new Promise((r) => window.setTimeout(r, 40));
+			}
+		})();
 	}
 	return created;
 }
+async function updateTrackDuration(id, duration) {
+	if (!Number.isFinite(duration) || duration <= 0) return;
+	if (metaCache && metaCacheProfile === activeProfileId) metaCache = metaCache.map((t) => t.id === id ? {
+		...t,
+		duration
+	} : t);
+	const db = await openDb();
+	return new Promise((resolve, reject) => {
+		const tx = db.transaction(META_STORE, "readwrite");
+		const store = tx.objectStore(META_STORE);
+		const getReq = store.get(id);
+		getReq.onsuccess = () => {
+			const current = getReq.result;
+			if (!current) {
+				resolve();
+				return;
+			}
+			if (Math.abs((current.duration || 0) - duration) >= 1) store.put({
+				...current,
+				duration
+			});
+		};
+		tx.oncomplete = () => resolve();
+		tx.onerror = () => reject(tx.error);
+	});
+}
 async function updateTrackMeta(id, patch) {
+	if (metaCache && metaCacheProfile === activeProfileId) metaCache = metaCache.map((t) => t.id === id ? {
+		...t,
+		...patch
+	} : t);
 	const db = await openDb();
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(META_STORE, "readwrite");
@@ -21206,6 +21275,7 @@ async function updateTrackMeta(id, patch) {
 	});
 }
 async function deleteTrackById(id) {
+	if (metaCache && metaCacheProfile === activeProfileId) metaCache = metaCache.filter((t) => t.id !== id);
 	const db = await openDb();
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction([META_STORE, BLOB_STORE], "readwrite");
@@ -21218,6 +21288,10 @@ async function deleteTrackById(id) {
 async function renameMusicFolder(oldName, newName) {
 	const clean = newName.trim();
 	if (!clean || clean === oldName) return;
+	if (metaCache && metaCacheProfile === activeProfileId) metaCache = metaCache.map((t) => t.folder === oldName ? {
+		...t,
+		folder: clean
+	} : t);
 	const db = await openDb();
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(META_STORE, "readwrite");
@@ -21252,7 +21326,13 @@ async function deleteMusicFolder(folderName) {
 				}
 			});
 		};
-		tx.oncomplete = () => resolve(removedIds);
+		tx.oncomplete = () => {
+			if (metaCache && metaCacheProfile === activeProfileId && removedIds.length) {
+				const set = new Set(removedIds);
+				metaCache = metaCache.filter((t) => !set.has(t.id));
+			}
+			resolve(removedIds);
+		};
 		tx.onerror = () => reject(tx.error);
 	});
 }
@@ -21498,6 +21578,22 @@ function ensureAudioEl() {
 			duration: nextDur
 		};
 		emitProgress();
+		if (state$1.currentTrack && (!state$1.currentTrack.duration || state$1.currentTrack.duration <= 0) && nextDur > 0) {
+			const id = state$1.currentTrack.id;
+			state$1 = {
+				...state$1,
+				currentTrack: {
+					...state$1.currentTrack,
+					duration: nextDur
+				},
+				queue: state$1.queue.map((t) => t.id === id ? {
+					...t,
+					duration: nextDur
+				} : t)
+			};
+			updateTrackDuration(id, nextDur).catch(() => {});
+			emit$1();
+		}
 	});
 	el.addEventListener("play", () => {
 		if (!state$1.trackPlaying) {
@@ -22481,6 +22577,429 @@ var ProfileModal = import_react.memo(function ProfileModal({ open, onOpenChange,
 		})
 	});
 });
+// src/components/GlassPickers.tsx
+var MONTH_NAMES = [
+	"Januar",
+	"Februar",
+	"März",
+	"April",
+	"Mai",
+	"Juni",
+	"Juli",
+	"August",
+	"September",
+	"Oktober",
+	"November",
+	"Dezember"
+];
+var WEEKDAY_SHORT = [
+	"Mo",
+	"Di",
+	"Mi",
+	"Do",
+	"Fr",
+	"Sa",
+	"So"
+];
+var WEEKDAY_LABEL = [
+	"So.",
+	"Mo.",
+	"Di.",
+	"Mi.",
+	"Do.",
+	"Fr.",
+	"Sa."
+];
+var MONTH_SHORT = [
+	"Jan.",
+	"Feb.",
+	"März",
+	"Apr.",
+	"Mai",
+	"Juni",
+	"Juli",
+	"Aug.",
+	"Sept.",
+	"Okt.",
+	"Nov.",
+	"Dez."
+];
+function pad2$1(n) {
+	return String(n).padStart(2, "0");
+}
+function toYmd(y, m0, d) {
+	return `${y}-${pad2$1(m0 + 1)}-${pad2$1(d)}`;
+}
+function parseYmd(val) {
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val || "");
+	if (!m) return null;
+	const y = Number(m[1]);
+	const m0 = Number(m[2]) - 1;
+	const d = Number(m[3]);
+	if (!y || m0 < 0 || m0 > 11 || d < 1 || d > 31) return null;
+	return {
+		y,
+		m0,
+		d
+	};
+}
+function formatDisplayDate(val) {
+	const p = parseYmd(val);
+	if (!p) return "";
+	return `${WEEKDAY_LABEL[new Date(p.y, p.m0, p.d).getDay()]} ${p.d}. ${MONTH_SHORT[p.m0]}`;
+}
+function todayYmd() {
+	const now = /* @__PURE__ */ new Date();
+	return toYmd(now.getFullYear(), now.getMonth(), now.getDate());
+}
+function useEscapeClose(open, onClose) {
+	import_react.useEffect(() => {
+		if (!open) return;
+		const onKey = (e) => {
+			if (e.key === "Escape") onClose();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [open, onClose]);
+}
+/**
+* Custom Liquid Glass Dropdown (ersetzt natives Android <select>-Menü vollständig).
+*/
+var GlassSelect = import_react.memo(function GlassSelect({ items, value, onValueChange, size = "md", className = "", "aria-label": ariaLabel, placeholder = "Auswählen…", disabled = false }) {
+	const [open, setOpen] = import_react.useState(false);
+	useEscapeClose(open, () => setOpen(false));
+	const selected = import_react.useMemo(() => items.find((i) => i.value === value), [items, value]);
+	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+		type: "button",
+		disabled,
+		"aria-label": ariaLabel,
+		"aria-haspopup": "listbox",
+		"aria-expanded": open,
+		className: `gp-trigger${size === "sm" ? " is-sm" : ""}${className ? ` ${className}` : ""}`,
+		onClick: () => !disabled && setOpen(true),
+		children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+			className: `gp-trigger-label${selected ? "" : " is-placeholder"}`,
+			children: selected ? selected.label : placeholder
+		}), /* @__PURE__ */ import_jsx_runtime.jsx(ChevronDown, {
+			size: size === "sm" ? 14 : 16,
+			className: "gp-trigger-icon",
+			"aria-hidden": "true"
+		})]
+	}), open && import_react_dom.createPortal(/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: "gp-overlay",
+		role: "dialog",
+		"aria-modal": "true",
+		"aria-label": ariaLabel ?? "Auswählen",
+		onClick: () => setOpen(false),
+		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "gp-sheet",
+			onClick: (e) => e.stopPropagation(),
+			children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "gp-head",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: ariaLabel || "Auswählen" }), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+					type: "button",
+					className: "gp-icon-btn",
+					"aria-label": "Schließen",
+					onClick: () => setOpen(false),
+					children: /* @__PURE__ */ import_jsx_runtime.jsx(X, { size: 16 })
+				})]
+			}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "gp-list",
+				role: "listbox",
+				children: items.map((item) => {
+					const active = item.value === value;
+					return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
+						role: "option",
+						"aria-selected": active,
+						className: `gp-option${active ? " is-active" : ""}`,
+						onClick: () => {
+							onValueChange(item.value);
+							setOpen(false);
+						},
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: item.label }), active ? /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "gp-check",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(Check$1, { size: 14 })
+						}) : /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "gp-radio",
+							"aria-hidden": "true"
+						})]
+					}, item.value);
+				})
+			})]
+		})
+	}), document.body)] });
+});
+/**
+* Custom Liquid Glass Kalender-Auswahl (ersetzt den grauen Android Material-DatePicker vollständig).
+*/
+var GlassDatePicker = import_react.memo(function GlassDatePicker({ value, onValueChange, size = "md", className = "", "aria-label": ariaLabel, placeholder = "Datum", disabled = false }) {
+	const [open, setOpen] = import_react.useState(false);
+	const [viewYear, setViewYear] = import_react.useState(() => parseYmd(value)?.y ?? (/* @__PURE__ */ new Date()).getFullYear());
+	const [viewMonth, setViewMonth] = import_react.useState(() => parseYmd(value)?.m0 ?? (/* @__PURE__ */ new Date()).getMonth());
+	useEscapeClose(open, () => setOpen(false));
+	const openPicker = () => {
+		if (disabled) return;
+		const p = parseYmd(value);
+		const now = /* @__PURE__ */ new Date();
+		setViewYear(p?.y ?? now.getFullYear());
+		setViewMonth(p?.m0 ?? now.getMonth());
+		setOpen(true);
+	};
+	const today = todayYmd();
+	const display = formatDisplayDate(value);
+	const cells = import_react.useMemo(() => {
+		const offset = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
+		const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+		const out = [];
+		for (let i = 0; i < offset; i++) out.push(null);
+		for (let d = 1; d <= daysInMonth; d++) out.push({
+			ymd: toYmd(viewYear, viewMonth, d),
+			day: d
+		});
+		return out;
+	}, [viewYear, viewMonth]);
+	const shiftMonth = (delta) => {
+		const d = new Date(viewYear, viewMonth + delta, 1);
+		setViewYear(d.getFullYear());
+		setViewMonth(d.getMonth());
+	};
+	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+		type: "button",
+		disabled,
+		"aria-label": ariaLabel,
+		"aria-haspopup": "dialog",
+		"aria-expanded": open,
+		className: `gp-trigger gp-date-trigger${size === "sm" ? " is-sm" : ""}${className ? ` ${className}` : ""}`,
+		onClick: openPicker,
+		children: [/* @__PURE__ */ import_jsx_runtime.jsx(Calendar, {
+			size: size === "sm" ? 14 : 15,
+			className: "gp-trigger-lead",
+			"aria-hidden": "true"
+		}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+			className: `gp-trigger-label${display ? "" : " is-placeholder"}`,
+			children: display || placeholder
+		})]
+	}), open && import_react_dom.createPortal(/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: "gp-overlay",
+		role: "dialog",
+		"aria-modal": "true",
+		"aria-label": ariaLabel ?? "Datum wählen",
+		onClick: () => setOpen(false),
+		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "gp-sheet gp-cal-sheet",
+			onClick: (e) => e.stopPropagation(),
+			children: [
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "gp-head gp-cal-top",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+						className: "gp-cal-year",
+						children: viewYear
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: display || `${placeholder} wählen` })] }), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+						type: "button",
+						className: "gp-icon-btn",
+						"aria-label": "Schließen",
+						onClick: () => setOpen(false),
+						children: /* @__PURE__ */ import_jsx_runtime.jsx(X, { size: 16 })
+					})]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "gp-cal-nav",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							className: "gp-icon-btn",
+							"aria-label": "Vorheriger Monat",
+							onClick: () => shiftMonth(-1),
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(ChevronLeft, { size: 18 })
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+							className: "gp-cal-month",
+							children: [
+								MONTH_NAMES[viewMonth],
+								" ",
+								viewYear
+							]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							className: "gp-icon-btn",
+							"aria-label": "Nächster Monat",
+							onClick: () => shiftMonth(1),
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(ChevronRight, { size: 18 })
+						})
+					]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "gp-cal-weekdays",
+					children: WEEKDAY_SHORT.map((wd) => /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: wd }, wd))
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "gp-cal-grid",
+					children: cells.map((cell, idx) => cell ? /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+						type: "button",
+						className: `gp-cal-day${cell.ymd === value ? " is-selected" : ""}${cell.ymd === today ? " is-today" : ""}`,
+						onClick: () => {
+							onValueChange(cell.ymd);
+							setOpen(false);
+						},
+						children: cell.day
+					}, cell.ymd) : /* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "gp-cal-empty" }, `empty-${idx}`))
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "gp-cal-foot",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+						type: "button",
+						className: "gp-foot-btn is-muted",
+						onClick: () => {
+							onValueChange("");
+							setOpen(false);
+						},
+						children: "Löschen"
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "gp-foot-right",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							className: "gp-foot-btn",
+							onClick: () => {
+								onValueChange(today);
+								setOpen(false);
+							},
+							children: "Heute"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							className: "gp-foot-btn is-primary",
+							onClick: () => setOpen(false),
+							children: "Fertig"
+						})]
+					})]
+				})
+			]
+		})
+	}), document.body)] });
+});
+var HOURS = Array.from({ length: 24 }, (_, i) => pad2$1(i));
+var MINUTES = Array.from({ length: 60 }, (_, i) => pad2$1(i));
+/**
+* Custom Liquid Glass Zeit-Auswahl (ersetzt den grauen Android Material-TimePicker vollständig).
+*/
+var GlassTimePicker = import_react.memo(function GlassTimePicker({ value, onValueChange, size = "md", className = "", "aria-label": ariaLabel, disabled = false }) {
+	const [open, setOpen] = import_react.useState(false);
+	const [selH, setSelH] = import_react.useState("09");
+	const [selM, setSelM] = import_react.useState("00");
+	const hRef = import_react.useRef(null);
+	const mRef = import_react.useRef(null);
+	useEscapeClose(open, () => setOpen(false));
+	const openPicker = () => {
+		if (disabled) return;
+		const m = /^(\d{1,2}):(\d{2})$/.exec(value || "");
+		setSelH(m ? pad2$1(Math.min(23, Math.max(0, Number(m[1])))) : "09");
+		setSelM(m ? pad2$1(Math.min(59, Math.max(0, Number(m[2])))) : "00");
+		setOpen(true);
+	};
+	import_react.useEffect(() => {
+		if (!open) return;
+		const id = window.setTimeout(() => {
+			hRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "center" });
+			mRef.current?.querySelector(".is-active")?.scrollIntoView({ block: "center" });
+		}, 30);
+		return () => window.clearTimeout(id);
+	}, [open]);
+	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+		type: "button",
+		disabled,
+		"aria-label": ariaLabel,
+		"aria-haspopup": "dialog",
+		"aria-expanded": open,
+		className: `gp-trigger gp-date-trigger${size === "sm" ? " is-sm" : ""}${className ? ` ${className}` : ""}`,
+		onClick: openPicker,
+		children: [/* @__PURE__ */ import_jsx_runtime.jsx(Clock, {
+			size: size === "sm" ? 14 : 15,
+			className: "gp-trigger-lead",
+			"aria-hidden": "true"
+		}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+			className: `gp-trigger-label${value ? "" : " is-placeholder"}`,
+			children: value || "Zeit"
+		})]
+	}), open && import_react_dom.createPortal(/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+		className: "gp-overlay",
+		role: "dialog",
+		"aria-modal": "true",
+		"aria-label": ariaLabel ?? "Uhrzeit wählen",
+		onClick: () => setOpen(false),
+		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			className: "gp-sheet gp-time-sheet",
+			onClick: (e) => e.stopPropagation(),
+			children: [
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "gp-head",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: ariaLabel || "Uhrzeit" }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+						className: "gp-time-preview",
+						children: [
+							selH,
+							":",
+							selM
+						]
+					})]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "gp-time-cols",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "gp-time-col",
+							ref: hRef,
+							"aria-label": "Stunden",
+							children: HOURS.map((h) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								className: `gp-time-item${h === selH ? " is-active" : ""}`,
+								onClick: () => setSelH(h),
+								children: h
+							}, h))
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+							className: "gp-time-sep",
+							children: ":"
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "gp-time-col",
+							ref: mRef,
+							"aria-label": "Minuten",
+							children: MINUTES.map((m) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								className: `gp-time-item${m === selM ? " is-active" : ""}`,
+								onClick: () => setSelM(m),
+								children: m
+							}, m))
+						})
+					]
+				}),
+				/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "gp-cal-foot",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+						type: "button",
+						className: "gp-foot-btn is-muted",
+						onClick: () => {
+							onValueChange("");
+							setOpen(false);
+						},
+						children: "Löschen"
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "gp-foot-right",
+						children: /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "button",
+							className: "gp-foot-btn is-primary",
+							onClick: () => {
+								onValueChange(`${selH}:${selM}`);
+								setOpen(false);
+							},
+							children: "Übernehmen"
+						})
+					})]
+				})
+			]
+		})
+	}), document.body)] });
+});
 // src/utils/storage.ts
 var uid$1 = () => typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 /**
@@ -22714,8 +23233,7 @@ var QuickCaptureModal = import_react.memo(function QuickCaptureModal({ open, onO
 						items: PRIO_ITEMS,
 						value: prio,
 						onValueChange: (v) => setPrio(v)
-					}), /* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-						type: "date",
+					}), /* @__PURE__ */ import_jsx_runtime.jsx(GlassDatePicker, {
 						size: "sm",
 						"aria-label": "Fällig am",
 						className: "date-input",
@@ -22725,14 +23243,13 @@ var QuickCaptureModal = import_react.memo(function QuickCaptureModal({ open, onO
 				}),
 				kind === "homework" && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "cal-form-row",
-					children: [/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 						size: "sm",
 						"aria-label": "Fach",
 						items: subjectItems,
 						value: subject,
 						onValueChange: setSubject
-					}), /* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-						type: "date",
+					}), /* @__PURE__ */ import_jsx_runtime.jsx(GlassDatePicker, {
 						size: "sm",
 						"aria-label": "Fällig am",
 						value: due,
@@ -22742,21 +23259,19 @@ var QuickCaptureModal = import_react.memo(function QuickCaptureModal({ open, onO
 				kind === "event" && /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "cal-form-row",
 					children: [
-						/* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-							type: "date",
+						/* @__PURE__ */ import_jsx_runtime.jsx(GlassDatePicker, {
 							size: "sm",
 							"aria-label": "Datum",
 							value: due,
 							onValueChange: setDue
 						}),
-						/* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-							type: "time",
+						/* @__PURE__ */ import_jsx_runtime.jsx(GlassTimePicker, {
 							size: "sm",
 							"aria-label": "Startzeit",
 							value: time,
 							onValueChange: setTime
 						}),
-						/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+						/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 							size: "sm",
 							"aria-label": "Kategorie",
 							items: CAT_ITEMS,
@@ -25703,7 +26218,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 	});
 };
 // node_modules/@capacitor/local-notifications/dist/esm/index.js
-var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-BVJ3BTiG.js").then((m) => new m.LocalNotificationsWeb()), [], import.meta.url) });
+var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => import("./web-DcHyzCeE.js").then((m) => new m.LocalNotificationsWeb()), [], import.meta.url) });
 // src/utils/notifications.ts
 /**
 * Lokale Handy-Benachrichtigungen über @capacitor/local-notifications (Android APK)
@@ -25926,11 +26441,11 @@ function subscribeAndroidMediaActions(handler) {
 	};
 }
 // src/App.tsx
-var MusicTab = import_react.lazy(() => __vitePreload(() => import("./MusicTab-DOeYIrk7.js"), [], import.meta.url));
-var CalendarTab = import_react.lazy(() => __vitePreload(() => import("./CalendarTab-BcSuvXhi.js"), [], import.meta.url));
-var LearnStudio = import_react.lazy(() => __vitePreload(() => import("./LearnStudio-D89KSDEg.js"), [], import.meta.url));
-var BudgetTab = import_react.lazy(() => __vitePreload(() => import("./BudgetTab-DgL_AARb.js"), [], import.meta.url));
-var ConverterTab = import_react.lazy(() => __vitePreload(() => import("./ConverterTab-D4-FOd4T.js"), [], import.meta.url));
+var MusicTab = import_react.lazy(() => __vitePreload(() => import("./MusicTab-CjE_WnMP.js"), [], import.meta.url));
+var CalendarTab = import_react.lazy(() => __vitePreload(() => import("./CalendarTab-C4slmOxs.js"), [], import.meta.url));
+var LearnStudio = import_react.lazy(() => __vitePreload(() => import("./LearnStudio-CcomFpJj.js"), [], import.meta.url));
+var BudgetTab = import_react.lazy(() => __vitePreload(() => import("./BudgetTab-Dm0KyAJ1.js"), [], import.meta.url));
+var ConverterTab = import_react.lazy(() => __vitePreload(() => import("./ConverterTab-BAQpWRzM.js"), [], import.meta.url));
 if (typeof document !== "undefined") document.documentElement.dataset.theme = "dark";
 var PRIORITIES = [
 	{
@@ -30987,7 +31502,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 					children: "Verbindung testen"
 				})]
 			}),
-			/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+			/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 				"aria-label": "KI-Anbieter",
 				items: PROVIDER_LIST.map((pv) => ({
 					value: pv,
@@ -32893,7 +33408,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 										children: [
 											/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 												className: "task-form-row",
-												children: [/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 													"aria-label": "Fach",
 													items: SUBJECT_ITEMS,
 													value: examForm.subject,
@@ -32901,9 +33416,8 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 														...f,
 														subject: v
 													}))
-												}), /* @__PURE__ */ import_jsx_runtime.jsx(Input, {
+												}), /* @__PURE__ */ import_jsx_runtime.jsx(GlassDatePicker, {
 													className: "date-input",
-													type: "date",
 													"aria-label": "Prüfungsdatum",
 													value: examForm.date,
 													onValueChange: (v) => setExamForm((f) => ({
@@ -33034,7 +33548,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 										}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 											className: "task-form-row",
 											children: [
-												/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+												/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 													"aria-label": "Fach",
 													items: SUBJECT_ITEMS,
 													value: hwForm.subject,
@@ -33043,8 +33557,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 														subject: v
 													}))
 												}),
-												/* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-													type: "date",
+												/* @__PURE__ */ import_jsx_runtime.jsx(GlassDatePicker, {
 													size: "sm",
 													"aria-label": "Fällig am",
 													className: "date-input",
@@ -33141,7 +33654,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 											children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 												className: "task-form-row",
 												children: [
-													/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+													/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 														"aria-label": "Fach",
 														items: SUBJECT_ITEMS,
 														value: gradeForm.subject,
@@ -33150,7 +33663,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 															subject: v
 														}))
 													}),
-													/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+													/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 														"aria-label": "Note",
 														items: GRADE_ITEMS,
 														value: gradeForm.value,
@@ -33159,7 +33672,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 															value: v
 														}))
 													}),
-													/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+													/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 														"aria-label": "Gewichtung",
 														items: WEIGHT_ITEMS,
 														value: gradeForm.weight,
@@ -33232,7 +33745,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 											children: [
 												/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 													className: "labeled",
-													children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Fach" }), /* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+													children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Fach" }), /* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 														"aria-label": "Fach",
 														items: SUBJECT_ITEMS,
 														value: goal.subject,
@@ -33244,7 +33757,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 												}),
 												/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 													className: "labeled",
-													children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Gewichtung der nächsten Note" }), /* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+													children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Gewichtung der nächsten Note" }), /* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 														"aria-label": "Gewichtung",
 														items: WEIGHT_ITEMS,
 														value: goal.weight,
@@ -33373,7 +33886,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 										}),
 										/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 											className: "list-bar",
-											children: [/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+											children: [/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 												"aria-label": "Fach filtern",
 												items: [{
 													value: "all",
@@ -33411,7 +33924,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 											children: [
 												/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 													className: "task-form-row",
-													children: /* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+													children: /* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 														"aria-label": "Fach",
 														items: SUBJECT_ITEMS,
 														value: cardForm.subject,
@@ -33771,8 +34284,7 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 														value: taskPrio,
 														onChange: setTaskPrio,
 														options: PRIORITIES
-													}), /* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-														type: "date",
+													}), /* @__PURE__ */ import_jsx_runtime.jsx(GlassDatePicker, {
 														size: "sm",
 														"aria-label": "Fällig am",
 														className: "date-input",
@@ -34576,8 +35088,8 @@ function WorkspaceApp({ onOpenProfiles, onNotifyBridge }) {
 							})
 						}), /* @__PURE__ */ import_jsx_runtime.jsx(Field, {
 							label: "Fällig am",
-							children: /* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-								type: "date",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx(GlassDatePicker, {
+								"aria-label": "Fällig am",
 								value: draft.due,
 								onValueChange: (v) => setDraft((d) => ({
 									...d,
@@ -35107,4 +35619,4 @@ function App() {
 }
 // src/main.tsx
 import_client.createRoot(document.getElementById("root")).render(/* @__PURE__ */ import_jsx_runtime.jsx(App, {}));
-export { SkipBack as A, Checkbox as B, hapticTap as C, Timer as D, Trash2 as E, Music2 as F, Select as G, Input as H, GraduationCap as I, require_react as J, Slider as K, createLucideIcon as L, Plus as M, Play as N, Sparkles as O, Pause as P, SplitText as R, hapticSuccess as S, Volume2 as T, Progress as U, Glass as V, SegmentedControl as W, listTrackMeta as _, uid$1 as a, WebPlugin as b, FOCUS_SOUNDS as c, useTrackProgress as d, deleteMusicFolder as f, importAudioFiles as g, formatFileSize as h, todayStr$1 as i, RotateCcw as j, SkipForward as k, audioStore as l, formatDuration as m, daysUntilYmd as n, useDebouncedStored as o, deleteTrackById as p, require_jsx_runtime as q, fmtMinutes as r, profileStorageKey as s, addDaysYmd$1 as t, useAudioState as u, renameMusicFolder as v, Wallet as w, hapticError as x, updateTrackMeta as y, Button as z };
+export { require_react as $, Timer as A, Clock as B, WebPlugin as C, Wallet as D, hapticTap as E, Plus as F, Button as G, ChevronLeft as H, Play as I, Input as J, Checkbox as K, Pause as L, SkipForward as M, SkipBack as N, Volume2 as O, RotateCcw as P, require_jsx_runtime as Q, Music2 as R, updateTrackMeta as S, hapticSuccess as T, createLucideIcon as U, ChevronRight as V, SplitText as W, SegmentedControl as X, Progress as Y, Slider as Z, formatFileSize as _, uid$1 as a, listTrackMeta as b, GlassTimePicker as c, audioStore as d, useAudioState as f, formatDuration as g, deleteTrackById as h, todayStr$1 as i, Sparkles as j, Trash2 as k, profileStorageKey as l, deleteMusicFolder as m, daysUntilYmd as n, useDebouncedStored as o, useTrackProgress as p, Glass as q, fmtMinutes as r, GlassSelect as s, addDaysYmd$1 as t, FOCUS_SOUNDS as u, getCachedTrackMeta as v, hapticError as w, renameMusicFolder as x, importAudioFiles as y, GraduationCap as z };

@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type FormEvent } from 'react'
-import { Button, Checkbox, Glass, Input, SegmentedControl, Select } from 'glisse'
+import { Button, Checkbox, Glass, Input, SegmentedControl } from 'glisse'
+import { GlassSelect, GlassTimePicker } from './GlassPickers'
 import {
   CalendarDays,
   ChevronLeft,
@@ -404,8 +405,8 @@ const CalendarTab = memo(function CalendarTab({
                   onValueChange={setLessonSubject}
                 />
                 <div className="cal-form-row">
-                  <Input type="time" size="sm" aria-label="Beginn" value={lessonStart} onValueChange={setLessonStart} />
-                  <Input type="time" size="sm" aria-label="Ende" value={lessonEnd} onValueChange={setLessonEnd} />
+                  <GlassTimePicker size="sm" aria-label="Beginn" value={lessonStart} onValueChange={setLessonStart} />
+                  <GlassTimePicker size="sm" aria-label="Ende" value={lessonEnd} onValueChange={setLessonEnd} />
                   <Input size="sm" placeholder="Raum (z. B. R204)" value={lessonRoom} onValueChange={setLessonRoom} />
                 </div>
                 <Input placeholder="Lehrer / Notiz (optional)" value={lessonTeacher} onValueChange={setLessonTeacher} />
@@ -599,21 +600,19 @@ const CalendarTab = memo(function CalendarTab({
               onValueChange={setTitle}
             />
             <div className="cal-form-row">
-              <Input
-                type="time"
+              <GlassTimePicker
                 size="sm"
                 aria-label="Startzeit"
                 value={startTime}
                 onValueChange={setStartTime}
               />
-              <Input
-                type="time"
+              <GlassTimePicker
                 size="sm"
                 aria-label="Endzeit"
                 value={endTime}
                 onValueChange={setEndTime}
               />
-              <Select
+              <GlassSelect
                 size="sm"
                 aria-label="Kategorie"
                 items={CATEGORY_ITEMS}

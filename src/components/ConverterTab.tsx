@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from 'react'
-import { Glass, Input, SegmentedControl, Select } from 'glisse'
+import { Glass, Input, SegmentedControl } from 'glisse'
+import { GlassSelect } from './GlassPickers'
 import { hapticTap } from '../utils/haptics'
 
 type ConvMode = 'discount' | 'units' | 'grade'
@@ -206,8 +207,8 @@ export default memo(function ConverterTab() {
             </div>
             <div className="calc-grid">
               <Input inputMode="decimal" placeholder="Wert" value={unitVal} onValueChange={setUnitVal} />
-              <Select aria-label="Von" items={unitItems} value={fromUnit} onValueChange={setFromUnit} />
-              <Select aria-label="Nach" items={unitItems} value={toUnit} onValueChange={setToUnit} />
+              <GlassSelect aria-label="Von" items={unitItems} value={fromUnit} onValueChange={setFromUnit} />
+              <GlassSelect aria-label="Nach" items={unitItems} value={toUnit} onValueChange={setToUnit} />
             </div>
             <div className="conv-result-box">
               <span>Ergebnis</span>

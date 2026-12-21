@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
 import type { FocusSoundId } from '../types'
-import { getTrackBlob, type LocalTrackMeta } from '../utils/musicDb'
+import { getTrackBlob, updateTrackDuration, type LocalTrackMeta } from '../utils/musicDb'
 
 export interface SoundMeta {
   id: FocusSoundId
@@ -263,6 +263,16 @@ function ensureAudioEl(): HTMLAudioElement {
     const nextDur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : state.currentTrack?.duration ?? 0
     progress = { currentTime: el.currentTime || 0, duration: nextDur }
     emitProgress()
+    if (state.currentTrack && (!state.currentTrack.duration || state.currentTrack.duration <= 0) && nextDur > 0) {
+      const id = state.currentTrack.id
+      state = {
+        ...state,
+        currentTrack: { ...state.currentTrack, duration: nextDur },
+        queue: state.queue.map((t) => (t.id === id ? { ...t, duration: nextDur } : t)),
+      }
+      void updateTrackDuration(id, nextDur).catch(() => {})
+      emit()
+    }
   })
 
   el.addEventListener('play', () => {

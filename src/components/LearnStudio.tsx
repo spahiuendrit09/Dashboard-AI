@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from 'react'
-import { Button, Glass, Progress, Select, Slider } from 'glisse'
+import { Button, Glass, Progress, Slider } from 'glisse'
+import { GlassSelect } from './GlassPickers'
 import { BrainCircuit, Flame, RotateCcw, Sparkles, Target, Timer, Trophy } from 'lucide-react'
 import type { Card, Exam, FocusLog, SrsRating } from '../types'
 import { addDaysYmd, daysUntilYmd, fmtMinutes, todayStr } from '../utils/storage'
@@ -280,7 +281,7 @@ const LearnStudio = memo(function LearnStudio({
             <span className="eyebrow">Quiz-Modus (aus deinen Lernkarten)</span>
           </div>
           <div className="bento-head-actions">
-            <Select
+            <GlassSelect
               size="sm"
               aria-label="Quiz-Fach"
               items={subjects}

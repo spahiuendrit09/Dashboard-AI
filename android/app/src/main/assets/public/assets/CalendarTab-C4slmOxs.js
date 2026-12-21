@@ -1,4 +1,4 @@
-import { B as Checkbox, C as hapticTap, D as Timer, E as Trash2, G as Select, H as Input, I as GraduationCap, J as require_react, L as createLucideIcon, M as Plus, O as Sparkles, V as Glass, W as SegmentedControl, i as todayStr, q as require_jsx_runtime, t as addDaysYmd, z as Button } from "./index-udtUZWi8.js";
+import { $ as require_react, A as Timer, B as Clock, E as hapticTap, F as Plus, G as Button, H as ChevronLeft, J as Input, K as Checkbox, Q as require_jsx_runtime, U as createLucideIcon, V as ChevronRight, X as SegmentedControl, c as GlassTimePicker, i as todayStr, j as Sparkles, k as Trash2, q as Glass, s as GlassSelect, t as addDaysYmd, z as GraduationCap } from "./index-BEaIuDkb.js";
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -51,41 +51,6 @@ var CalendarDays = createLucideIcon("calendar-days", [
 		key: "kzsmim"
 	}]
 ]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var ChevronLeft = createLucideIcon("chevron-left", [["path", {
-	d: "m15 18-6-6 6-6",
-	key: "1wnfg3"
-}]]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var ChevronRight = createLucideIcon("chevron-right", [["path", {
-	d: "m9 18 6-6-6-6",
-	key: "mthhwq"
-}]]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var Clock = createLucideIcon("clock", [["path", {
-	d: "M12 6v6l4 2",
-	key: "mmk7yg"
-}], ["circle", {
-	cx: "12",
-	cy: "12",
-	r: "10",
-	key: "1mglay"
-}]]);
 // src/components/CalendarTab.tsx
 var import_react = require_react();
 var import_jsx_runtime = require_jsx_runtime();
@@ -460,15 +425,13 @@ var CalendarTab = import_react.memo(function CalendarTab({ events, tasks, homewo
 								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 									className: "cal-form-row",
 									children: [
-										/* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-											type: "time",
+										/* @__PURE__ */ import_jsx_runtime.jsx(GlassTimePicker, {
 											size: "sm",
 											"aria-label": "Beginn",
 											value: lessonStart,
 											onValueChange: setLessonStart
 										}),
-										/* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-											type: "time",
+										/* @__PURE__ */ import_jsx_runtime.jsx(GlassTimePicker, {
 											size: "sm",
 											"aria-label": "Ende",
 											value: lessonEnd,
@@ -670,21 +633,19 @@ var CalendarTab = import_react.memo(function CalendarTab({ events, tasks, homewo
 						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "cal-form-row",
 							children: [
-								/* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-									type: "time",
+								/* @__PURE__ */ import_jsx_runtime.jsx(GlassTimePicker, {
 									size: "sm",
 									"aria-label": "Startzeit",
 									value: startTime,
 									onValueChange: setStartTime
 								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx(Input, {
-									type: "time",
+								/* @__PURE__ */ import_jsx_runtime.jsx(GlassTimePicker, {
 									size: "sm",
 									"aria-label": "Endzeit",
 									value: endTime,
 									onValueChange: setEndTime
 								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
+								/* @__PURE__ */ import_jsx_runtime.jsx(GlassSelect, {
 									size: "sm",
 									"aria-label": "Kategorie",
 									items: CATEGORY_ITEMS,

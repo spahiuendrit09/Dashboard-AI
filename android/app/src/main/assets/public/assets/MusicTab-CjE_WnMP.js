@@ -1,4 +1,4 @@
-import { A as SkipBack, E as Trash2, F as Music2, G as Select, H as Input, J as require_react, K as Slider, L as createLucideIcon, M as Plus, N as Play, P as Pause, R as SplitText, T as Volume2, V as Glass, W as SegmentedControl, _ as listTrackMeta, a as uid, c as FOCUS_SOUNDS, d as useTrackProgress, f as deleteMusicFolder, g as importAudioFiles, h as formatFileSize, k as SkipForward, l as audioStore, m as formatDuration, o as useDebouncedStored, p as deleteTrackById, q as require_jsx_runtime, s as profileStorageKey, u as useAudioState, v as renameMusicFolder, y as updateTrackMeta, z as Button } from "./index-udtUZWi8.js";
+import { $ as require_react, F as Plus, G as Button, I as Play, J as Input, L as Pause, M as SkipForward, N as SkipBack, O as Volume2, Q as require_jsx_runtime, R as Music2, S as updateTrackMeta, U as createLucideIcon, W as SplitText, X as SegmentedControl, Z as Slider, _ as formatFileSize, a as uid, b as listTrackMeta, d as audioStore, f as useAudioState, g as formatDuration, h as deleteTrackById, k as Trash2, l as profileStorageKey, m as deleteMusicFolder, o as useDebouncedStored, p as useTrackProgress, q as Glass, u as FOCUS_SOUNDS, v as getCachedTrackMeta, x as renameMusicFolder, y as importAudioFiles } from "./index-BEaIuDkb.js";
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -238,26 +238,70 @@ var DEFAULT_FOLDERS = [
 	"Lernen",
 	"Favoriten"
 ];
+var PAGE_SIZE = 40;
+var TrackRow = import_react.memo(function TrackRow({ track, isCurrent, isPlaying, onPlayToggle, onMoveClick, onDelete }) {
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("li", {
+		className: `track-row-lite${isCurrent ? " is-current" : ""}`,
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+				type: "button",
+				className: `track-lite-play${isPlaying ? " is-playing" : ""}`,
+				"aria-label": isPlaying ? `${track.title} pausieren` : `${track.title} abspielen`,
+				onClick: () => onPlayToggle(track),
+				children: isPlaying ? /* @__PURE__ */ import_jsx_runtime.jsx(Pause, { size: 14 }) : /* @__PURE__ */ import_jsx_runtime.jsx(Play, { size: 14 })
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "pos-name",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: track.title }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
+					track.artist,
+					track.duration > 0 ? ` · ${formatDuration(track.duration)}` : "",
+					" · ",
+					formatFileSize(track.size)
+				] })]
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "track-row-actions",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+					type: "button",
+					className: "track-lite-chip",
+					"aria-label": `Ordner für ${track.title} ändern`,
+					onClick: () => onMoveClick(track),
+					children: track.folder
+				}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+					type: "button",
+					className: "track-lite-del",
+					"aria-label": `${track.title} löschen`,
+					onClick: () => onDelete(track.id),
+					children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { size: 14 })
+				})]
+			})
+		]
+	});
+});
 var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, onRemovePlaylist, onNotify }) {
 	const audio = useAudioState();
 	const [view, setView] = import_react.useState("player");
-	const [tracks, setTracks] = import_react.useState([]);
-	const [loadingLib, setLoadingLib] = import_react.useState(true);
+	const initialCache = getCachedTrackMeta();
+	const [tracks, setTracks] = import_react.useState(() => initialCache ?? []);
+	const [loadingLib, setLoadingLib] = import_react.useState(() => initialCache === null);
 	const [importing, setImporting] = import_react.useState(false);
+	const [importProgress, setImportProgress] = import_react.useState(null);
 	const [customFolders, setCustomFolders] = useDebouncedStored(profileStorageKey("ws-music-folders"), DEFAULT_FOLDERS, 350);
 	const [activeFolder, setActiveFolder] = import_react.useState("ALL");
 	const [newFolderName, setNewFolderName] = import_react.useState("");
 	const [renamingFolder, setRenamingFolder] = import_react.useState(false);
 	const [renameDraft, setRenameDraft] = import_react.useState("");
 	const [trackSearch, setTrackSearch] = import_react.useState("");
+	const [visibleCount, setVisibleCount] = import_react.useState(PAGE_SIZE);
+	const [moveTarget, setMoveTarget] = import_react.useState(null);
 	const filesInputRef = import_react.useRef(null);
 	const folderInputRef = import_react.useRef(null);
 	const [title, setTitle] = import_react.useState("");
 	const [url, setUrl] = import_react.useState("");
 	const [activeEmbedId, setActiveEmbedId] = import_react.useState(null);
-	const refreshLibrary = import_react.useCallback(async () => {
+	const refreshLibrary = import_react.useCallback(async (force = false) => {
 		try {
-			const list = await listTrackMeta();
+			const list = await listTrackMeta(force);
 			setTracks(list);
 		} catch {
 			onNotify("Lokale Musikbibliothek konnte nicht geladen werden.");
@@ -266,7 +310,7 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 		}
 	}, [onNotify]);
 	import_react.useEffect(() => {
-		refreshLibrary();
+		refreshLibrary(false);
 	}, [refreshLibrary]);
 	import_react.useEffect(() => {
 		const el = folderInputRef.current;
@@ -274,13 +318,23 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 		el.setAttribute("webkitdirectory", "");
 		el.setAttribute("directory", "");
 	}, [view]);
+	import_react.useEffect(() => {
+		setVisibleCount(PAGE_SIZE);
+	}, [activeFolder, trackSearch]);
+	const folderCounts = import_react.useMemo(() => {
+		const map = /* @__PURE__ */ new Map();
+		for (const t of tracks) if (t.folder) map.set(t.folder, (map.get(t.folder) ?? 0) + 1);
+		return map;
+	}, [tracks]);
 	const allFolders = import_react.useMemo(() => {
 		const set = new Set(customFolders);
-		tracks.forEach((t) => {
-			if (t.folder) set.add(t.folder);
-		});
+		folderCounts.forEach((_cnt, folder) => set.add(folder));
 		return Array.from(set);
-	}, [customFolders, tracks]);
+	}, [customFolders, folderCounts]);
+	const folderItems = import_react.useMemo(() => allFolders.map((f) => ({
+		value: f,
+		label: f
+	})), [allFolders]);
 	const targetImportFolder = activeFolder === "ALL" ? allFolders[0] ?? "Meine Musik" : activeFolder;
 	const filteredTracks = import_react.useMemo(() => {
 		const q = trackSearch.trim().toLowerCase();
@@ -294,25 +348,39 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 		activeFolder,
 		trackSearch
 	]);
+	const visibleTracks = import_react.useMemo(() => filteredTracks.slice(0, visibleCount), [filteredTracks, visibleCount]);
 	const handleImport = async (e, preserveRelative) => {
 		const fileList = e.target.files ? Array.from(e.target.files) : [];
 		e.target.value = "";
 		if (!fileList.length) return;
 		setImporting(true);
+		setImportProgress({
+			done: 0,
+			total: fileList.length
+		});
 		try {
-			const added = await importAudioFiles(fileList, targetImportFolder, preserveRelative);
+			const added = await importAudioFiles(fileList, targetImportFolder, preserveRelative, (done, total) => setImportProgress({
+				done,
+				total
+			}), (id, duration) => {
+				setTracks((prev) => prev.map((t) => t.id === id ? {
+					...t,
+					duration
+				} : t));
+			});
 			if (added.length === 0) onNotify("Keine Audiodateien (MP3, M4A, WAV, OGG, FLAC…) gefunden.");
 			else {
 				const foundFolders = Array.from(new Set(added.map((t) => t.folder)));
 				setCustomFolders((prev) => Array.from(/* @__PURE__ */ new Set([...prev, ...foundFolders])));
-				await refreshLibrary();
+				await refreshLibrary(false);
 				if (preserveRelative && foundFolders.length === 1) setActiveFolder(foundFolders[0]);
-				onNotify(`${added.length} ${added.length === 1 ? "Titel" : "Titel"} lokal gespeichert.`);
+				onNotify(`${added.length} Titel sofort lokal gespeichert.`);
 			}
 		} catch {
 			onNotify("Import fehlgeschlagen – evtl. ist der Gerätespeicher voll.");
 		} finally {
 			setImporting(false);
+			setImportProgress(null);
 		}
 	};
 	const handleCreateFolder = (e) => {
@@ -365,7 +433,7 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 			onNotify("Ordner konnte nicht gelöscht werden.");
 		}
 	};
-	const handleDeleteTrack = async (id) => {
+	const handleDeleteTrack = import_react.useCallback(async (id) => {
 		try {
 			await deleteTrackById(id);
 			audioStore.syncRemovedTracks([id]);
@@ -374,8 +442,8 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 		} catch {
 			onNotify("Titel konnte nicht gelöscht werden.");
 		}
-	};
-	const handleMoveTrack = async (id, folder) => {
+	}, [onNotify]);
+	const handleMoveTrack = import_react.useCallback(async (id, folder) => {
 		try {
 			await updateTrackMeta(id, { folder });
 			audioStore.syncUpdatedTrack(id, { folder });
@@ -387,7 +455,13 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 		} catch {
 			onNotify("Verschieben fehlgeschlagen.");
 		}
-	};
+	}, [onNotify]);
+	const filteredTracksRef = import_react.useRef(filteredTracks);
+	filteredTracksRef.current = filteredTracks;
+	const handleRowPlayToggle = import_react.useCallback((t) => {
+		if (audioStore.getState().currentTrack?.id === t.id) audioStore.toggleTrackPlay();
+		else audioStore.playTrack(t, filteredTracksRef.current);
+	}, []);
 	const handleAddPlaylist = (e) => {
 		e.preventDefault();
 		const cleanUrl = url.trim();
@@ -585,7 +659,7 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 									icon: /* @__PURE__ */ import_jsx_runtime.jsx(Upload, { size: 14 }),
 									disabled: importing,
 									onClick: () => filesInputRef.current?.click(),
-									children: importing ? "Importiert…" : "MP3s wählen"
+									children: importing ? importProgress ? `Import ${importProgress.done}/${importProgress.total}…` : "Importiert…" : "MP3s wählen"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx(Button, {
 									size: "sm",
 									icon: /* @__PURE__ */ import_jsx_runtime.jsx(FolderOpen, { size: 14 }),
@@ -608,20 +682,17 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 									tracks.length,
 									")"
 								]
-							}), allFolders.map((folder) => {
-								const count = tracks.filter((t) => t.folder === folder).length;
-								return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-									type: "button",
-									className: `preset-chip${activeFolder === folder ? " is-active" : ""}`,
-									onClick: () => setActiveFolder(folder),
-									children: [
-										folder,
-										" (",
-										count,
-										")"
-									]
-								}, folder);
-							})]
+							}), allFolders.map((folder) => /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+								type: "button",
+								className: `preset-chip${activeFolder === folder ? " is-active" : ""}`,
+								onClick: () => setActiveFolder(folder),
+								children: [
+									folder,
+									" (",
+									folderCounts.get(folder) ?? 0,
+									")"
+								]
+							}, folder))]
 						}),
 						/* @__PURE__ */ import_jsx_runtime.jsxs("form", {
 							className: "quick-form",
@@ -687,54 +758,59 @@ var MusicTab = import_react.memo(function MusicTab({ playlists, onAddPlaylist, o
 						}) : filteredTracks.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 							className: "empty",
 							children: tracks.length === 0 ? "Noch keine MP3s im Ordner. Tippe oben auf „MP3s wählen“ oder „Ordner importieren“ — alles bleibt 100% privat auf deinem Handy." : "Keine passenden Titel in diesem Ordner gefunden."
-						}) : /* @__PURE__ */ import_jsx_runtime.jsx("ul", {
+						}) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsx("ul", {
 							className: "task-list scroll",
-							children: filteredTracks.map((t) => {
+							children: visibleTracks.map((t) => {
 								const isCurrent = audio.currentTrack?.id === t.id;
-								const isPlaying = isCurrent && audio.trackPlaying;
-								return /* @__PURE__ */ import_jsx_runtime.jsxs("li", {
-									className: `track-row${isCurrent ? " is-current" : ""}`,
-									children: [
-										/* @__PURE__ */ import_jsx_runtime.jsx(Button, {
-											size: "sm",
-											variant: isPlaying ? "filled" : "glass",
-											icon: isPlaying ? /* @__PURE__ */ import_jsx_runtime.jsx(Pause, { size: 14 }) : /* @__PURE__ */ import_jsx_runtime.jsx(Play, { size: 14 }),
-											"aria-label": isPlaying ? `${t.title} pausieren` : `${t.title} abspielen`,
-											onClick: () => {
-												if (isCurrent) audioStore.toggleTrackPlay();
-												else audioStore.playTrack(t, filteredTracks);
-											}
-										}),
-										/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-											className: "pos-name",
-											children: [/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: t.title }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
-												t.artist,
-												" · ",
-												formatDuration(t.duration),
-												" · ",
-												formatFileSize(t.size)
-											] })]
-										}),
-										/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-											className: "track-row-actions",
-											children: [/* @__PURE__ */ import_jsx_runtime.jsx(Select, {
-												size: "sm",
-												"aria-label": `Ordner für ${t.title}`,
-												items: allFolders.map((f) => ({
-													value: f,
-													label: f
-												})),
-												value: t.folder,
-												onValueChange: (nextFolder) => void handleMoveTrack(t.id, nextFolder)
-											}), /* @__PURE__ */ import_jsx_runtime.jsx(Button, {
-												size: "sm",
-												icon: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { size: 14 }),
-												"aria-label": `${t.title} löschen`,
-												onClick: () => void handleDeleteTrack(t.id)
-											})]
-										})
-									]
+								return /* @__PURE__ */ import_jsx_runtime.jsx(TrackRow, {
+									track: t,
+									isCurrent,
+									isPlaying: isCurrent && audio.trackPlaying,
+									onPlayToggle: handleRowPlayToggle,
+									onMoveClick: setMoveTarget,
+									onDelete: (id) => void handleDeleteTrack(id)
 								}, t.id);
+							})
+						}), filteredTracks.length > visibleCount && /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+							type: "button",
+							className: "track-load-more",
+							onClick: () => setVisibleCount((c) => c + PAGE_SIZE),
+							children: [
+								"Weitere ",
+								Math.min(PAGE_SIZE, filteredTracks.length - visibleCount),
+								" von ",
+								filteredTracks.length - visibleCount,
+								" Titeln anzeigen"
+							]
+						})] }),
+						moveTarget && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "gp-overlay",
+							role: "dialog",
+							"aria-modal": "true",
+							"aria-label": "Ordner wählen",
+							onClick: () => setMoveTarget(null),
+							children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "gp-sheet",
+								onClick: (e) => e.stopPropagation(),
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "gp-head",
+									children: /* @__PURE__ */ import_jsx_runtime.jsxs("strong", { children: ["Verschieben: ", moveTarget.title] })
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+									className: "gp-list",
+									children: folderItems.map((item) => {
+										const active = item.value === moveTarget.folder;
+										return /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+											type: "button",
+											className: `gp-option${active ? " is-active" : ""}`,
+											onClick: () => {
+												const id = moveTarget.id;
+												setMoveTarget(null);
+												if (!active) handleMoveTrack(id, item.value);
+											},
+											children: /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: item.label })
+										}, item.value);
+									})
+								})]
 							})
 						}),
 						/* @__PURE__ */ import_jsx_runtime.jsx("p", {

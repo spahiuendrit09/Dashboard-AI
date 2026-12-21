@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type FormEvent } from 'react'
-import { Button, Glass, Input, Progress, SegmentedControl, Select } from 'glisse'
+import { Button, Glass, Input, Progress, SegmentedControl } from 'glisse'
+import { GlassSelect } from './GlassPickers'
 import { Plus, Trash2, Wallet } from 'lucide-react'
 import type { BudgetCategory, BudgetEntry } from '../types'
 import { todayStr } from '../utils/storage'
@@ -166,7 +167,7 @@ export default memo(function BudgetTab({
               value={amount}
               onValueChange={setAmount}
             />
-            <Select
+            <GlassSelect
               aria-label="Kategorie"
               items={CATEGORIES}
               value={category}

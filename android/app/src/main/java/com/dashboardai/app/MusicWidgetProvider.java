@@ -35,10 +35,11 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         int progress = Math.max(0, Math.min(100, prefs.getInt("music_progress", 0)));
         long posMs = Math.max(0L, prefs.getLong("music_pos_ms", 0L));
         long durMs = Math.max(0L, prefs.getLong("music_dur_ms", 0L));
+        long remainMs = Math.max(0L, durMs - posMs);
 
         Bundle opts = manager.getAppWidgetOptions(widgetId);
         int minHeight = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
-        boolean expanded = minHeight >= 110;
+        boolean expanded = minHeight >= 108;
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.music_widget);
         views.setTextViewText(R.id.music_widget_title, title);
@@ -46,46 +47,28 @@ public class MusicWidgetProvider extends AppWidgetProvider {
 
         views.setViewVisibility(R.id.music_compact_controls, expanded ? View.GONE : View.VISIBLE);
         views.setViewVisibility(R.id.music_progress_compact, expanded ? View.GONE : View.VISIBLE);
-        views.setViewVisibility(R.id.music_expanded_badge, expanded ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.music_expanded_section, expanded ? View.VISIBLE : View.GONE);
 
-        int playRes = playing ? R.drawable.ic_w_pause_dark : R.drawable.ic_w_play_dark;
+        int playRes = playing ? R.drawable.ic_w_pause : R.drawable.ic_w_play;
         int shuffleRes = shuffle ? R.drawable.ic_w_shuffle_on : R.drawable.ic_w_shuffle_off;
-        int shuffleBg = shuffle ? R.drawable.widget_glass_circle_active : R.drawable.widget_glass_circle;
+        int repeatRes = "one".equals(repeat)
+                ? R.drawable.ic_w_repeat_one_on
+                : ("all".equals(repeat) ? R.drawable.ic_w_repeat_on : R.drawable.ic_w_repeat_off);
 
-        int repeatRes;
-        int repeatBg;
-        if ("one".equals(repeat)) {
-            repeatRes = R.drawable.ic_w_repeat_one_on;
-            repeatBg = R.drawable.widget_glass_circle_active;
-        } else if ("all".equals(repeat)) {
-            repeatRes = R.drawable.ic_w_repeat_on;
-            repeatBg = R.drawable.widget_glass_circle_active;
-        } else {
-            repeatRes = R.drawable.ic_w_repeat_off;
-            repeatBg = R.drawable.widget_glass_circle;
-        }
-
-        // Compact controls
+        // Bare floating crisp white icons matching Liquid Glass reference
         views.setImageViewResource(R.id.music_btn_play_c, playRes);
         views.setImageViewResource(R.id.music_btn_shuffle_c, shuffleRes);
-        views.setInt(R.id.music_btn_shuffle_c, "setBackgroundResource", shuffleBg);
         views.setProgressBar(R.id.music_progress_compact, 100, progress, false);
 
-        // Expanded controls
         views.setImageViewResource(R.id.music_btn_play, playRes);
         views.setImageViewResource(R.id.music_btn_shuffle, shuffleRes);
-        views.setInt(R.id.music_btn_shuffle, "setBackgroundResource", shuffleBg);
         views.setImageViewResource(R.id.music_btn_repeat, repeatRes);
-        views.setInt(R.id.music_btn_repeat, "setBackgroundResource", repeatBg);
         views.setProgressBar(R.id.music_progress_expanded, 100, progress, false);
         views.setTextViewText(R.id.music_time_cur, formatTime(posMs));
-        views.setTextViewText(R.id.music_time_dur, formatTime(durMs));
+        views.setTextViewText(R.id.music_time_dur, durMs > 0 ? "-" + formatTime(remainMs) : "-0:00");
 
-        // Open app when tapping the card body
         views.setOnClickPendingIntent(R.id.music_widget_root, createOpenIntent(context, 200 + widgetId));
 
-        // Background-friendly broadcast actions for transport buttons
         PendingIntent togglePi = createBroadcastAction(context, 300 + widgetId, "music_toggle");
         PendingIntent nextPi = createBroadcastAction(context, 320 + widgetId, "music_next");
         PendingIntent prevPi = createBroadcastAction(context, 340 + widgetId, "music_prev");
