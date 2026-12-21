@@ -5,9 +5,9 @@
             <corners android:radius="16dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#D9FFFFFF"
-                android:centerColor="#40FFFFFF"
-                android:endColor="#80FFFFFF" />
+                android:startColor="#B8FFFFFF"
+                android:centerColor="#2EFFFFFF"
+                android:endColor="#5CFFFFFF" />
         </shape>
     </item>
     <item
@@ -18,10 +18,26 @@
         <shape android:shape="rectangle">
             <corners android:radius="15dp" />
             <gradient
-                android:angle="315"
-                android:startColor="#55334155"
-                android:centerColor="#660F172A"
-                android:endColor="#731E293B" />
+                android:angle="270"
+                android:startColor="#A6252B36"
+                android:endColor="#BF11141B" />
+        </shape>
+    </item>
+    <item
+        android:left="1.5dp"
+        android:top="1dp"
+        android:right="1.5dp"
+        android:bottom="20dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="14dp"
+                android:topRightRadius="14dp"
+                android:bottomLeftRadius="8dp"
+                android:bottomRightRadius="8dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#26FFFFFF"
+                android:endColor="#00FFFFFF" />
         </shape>
     </item>
 </layer-list>

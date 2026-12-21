@@ -1,80 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Outer luminous iridescent Liquid Glass rim (white -> icy cyan -> subtle violet edge shimmer) -->
+    <!-- Outer directional specular Liquid Glass rim: crisp top-left highlight, subtle bottom-right bounce -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="28dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#F2FFFFFF"
-                android:centerColor="#4DA5F3FC"
-                android:endColor="#B8E9D5FF" />
+                android:startColor="#CCFFFFFF"
+                android:centerColor="#33FFFFFF"
+                android:endColor="#66FFFFFF" />
         </shape>
     </item>
 
-    <!-- Ultra-clear translucent neutral glass body with subtle dark veil for crisp contrast on bright wallpapers -->
+    <!-- Smoked translucent optical glass body: high legibility on bright & dark wallpapers -->
     <item
-        android:left="1.2dp"
-        android:top="1.2dp"
-        android:right="1.2dp"
-        android:bottom="1.2dp">
+        android:left="1dp"
+        android:top="1dp"
+        android:right="1dp"
+        android:bottom="1dp">
         <shape android:shape="rectangle">
-            <corners android:radius="26.8dp" />
-            <gradient
-                android:angle="300"
-                android:startColor="#3DFFFFFF"
-                android:centerColor="#1C0E172A"
-                android:endColor="#2E0F172A" />
-        </shape>
-    </item>
-
-    <!-- Subtle chromatic corner sheen (soft cyan/blue edge refraction) -->
-    <item
-        android:left="1.2dp"
-        android:top="1.2dp"
-        android:right="1.2dp"
-        android:bottom="1.2dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="26.8dp" />
-            <gradient
-                android:angle="45"
-                android:startColor="#1F60A5FA"
-                android:centerColor="#00FFFFFF"
-                android:endColor="#29E879F9" />
-        </shape>
-    </item>
-
-    <!-- Top convex specular glass gloss -->
-    <item
-        android:left="2dp"
-        android:top="1.5dp"
-        android:right="2dp"
-        android:bottom="28dp">
-        <shape android:shape="rectangle">
-            <corners
-                android:topLeftRadius="25dp"
-                android:topRightRadius="25dp"
-                android:bottomLeftRadius="16dp"
-                android:bottomRightRadius="16dp" />
+            <corners android:radius="27dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#48FFFFFF"
-                android:centerColor="#12FFFFFF"
+                android:startColor="#94181C24"
+                android:centerColor="#A80C0E14"
+                android:endColor="#BA090B10" />
+        </shape>
+    </item>
+
+    <!-- Whisper-subtle upper specular sheen (never washes out center text) -->
+    <item
+        android:left="1.5dp"
+        android:top="1dp"
+        android:right="1.5dp"
+        android:bottom="36dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="26dp"
+                android:topRightRadius="26dp"
+                android:bottomLeftRadius="18dp"
+                android:bottomRightRadius="18dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#26FFFFFF"
+                android:centerColor="#08FFFFFF"
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>
 
-    <!-- Razor-thin inner frost ring -->
+    <!-- Subtle inner optical thickness hairline -->
     <item
-        android:left="1.4dp"
-        android:top="1.4dp"
-        android:right="1.4dp"
-        android:bottom="1.4dp">
+        android:left="1.5dp"
+        android:top="1.5dp"
+        android:right="1.5dp"
+        android:bottom="1.5dp">
         <shape android:shape="rectangle">
-            <corners android:radius="26.6dp" />
+            <corners android:radius="26.5dp" />
             <stroke
                 android:width="0.6dp"
-                android:color="#40FFFFFF" />
+                android:color="#26FFFFFF" />
         </shape>
     </item>
 </layer-list>

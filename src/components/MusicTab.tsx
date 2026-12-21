@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Button, Glass, Input, SegmentedControl, Slider } from 'glisse'
 import {
+  Check,
   ExternalLink,
   FolderOpen,
   FolderPlus,
@@ -17,6 +18,7 @@ import {
   Trash2,
   Upload,
   Volume2,
+  X,
 } from 'lucide-react'
 import SplitText from './SplitText'
 import { audioStore, FOCUS_SOUNDS, useAudioState, useTrackProgress } from '../store/audioStore'
@@ -689,8 +691,12 @@ const MusicTab = memo(function MusicTab({
             {moveTarget && (
               <div className="gp-overlay" role="dialog" aria-modal="true" aria-label="Ordner wählen" onClick={() => setMoveTarget(null)}>
                 <div className="gp-sheet" onClick={(e) => e.stopPropagation()}>
+                  <div className="gp-grab" aria-hidden="true" />
                   <div className="gp-head">
                     <strong>Verschieben: {moveTarget.title}</strong>
+                    <button type="button" className="gp-icon-btn" aria-label="Schließen" onClick={() => setMoveTarget(null)}>
+                      <X size={16} />
+                    </button>
                   </div>
                   <div className="gp-list">
                     {folderItems.map((item) => {
@@ -707,6 +713,13 @@ const MusicTab = memo(function MusicTab({
                           }}
                         >
                           <span>{item.label}</span>
+                          {active ? (
+                            <span className="gp-check">
+                              <Check size={14} />
+                            </span>
+                          ) : (
+                            <span className="gp-radio" aria-hidden="true" />
+                          )}
                         </button>
                       )
                     })}

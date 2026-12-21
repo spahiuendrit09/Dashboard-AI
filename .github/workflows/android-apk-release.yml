@@ -92,7 +92,7 @@ jobs:
 
       - name: Auto-increment Android versionCode
         run: |
-          AUTO_CODE=$(( 12 + ${GITHUB_RUN_NUMBER:-0} ))
+          AUTO_CODE=$(( 13 + ${GITHUB_RUN_NUMBER:-0} ))
           sed -i -E "s/versionCode [0-9]+/versionCode ${AUTO_CODE}/" android/app/build.gradle
           grep "versionCode" android/app/build.gradle
 
@@ -177,10 +177,9 @@ jobs:
             **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
 
             ### Highlights
-            - **Liquid-Glass Dropdowns, Kalender & Uhrzeit-Picker (neu)**: Alle grauen nativen Android-Popups (Fächer, Kategorien, Datum & Zeit) wurden komplett durch eigene, transparente Liquid-Glass-Sheets ersetzt
-            - **Widgets im klaren Crystal-Glass-Look**: Alle 4 Startbildschirm-Widgets (Musik, Optimus, Kalender, Portfolio) nutzen jetzt extrem klares, iriszierendes Glas mit feinem Lichtrand, schwebenden weißen Vektor-Icons (ohne störende Kreise) und Restzeit-Anzeige (`-2:31`)
-            - **Turbo-Musik-Bibliothek ohne Lag**: Sofortiger In-Memory-Cache, nicht-blockierender Batch-MP3-Import mit Fortschrittsanzeige, Hintergrund-Dauererkennung, leichtgewichtige 60-fps-Zeilen & automatisches Nachladen für große Musiksammlungen
-            - **„Hey Optimus“ & Samsung Media-Player**: Verbessertes Aufwecken (inkl. Hintergrund-Modus) und volle Spotify-Steuerung im Samsung Quick-Settings-/Sperrbildschirm-Player
+            - **Smoked Optical Liquid Glass Widgets (neu)**: Alle 4 Startbildschirm-Widgets (Kalender, Musik, Optimus, Portfolio) wurden von milchigem Nebel auf klares, getöntes Liquid Glass mit scharfem Lichtrand, hohem Kontrast auf hellen & dunklen Wallpapern und ruhigen monochromen Icons umgestellt
+            - **Kalender-Widget mit Tageskachel**: Neues ausgewogenes Layout mit dynamischem Tag/Monat-Glasfeld links, klaren Punktmarkern und sauberem Leerzustand
+            - **Liquid-Glass Dropdowns, Kalender- & Zeit-Picker**: Alle Auswahlmenüs, der Kalender-Dropdown und die Zeitauswahl folgen jetzt exakt demselben Smoked-Glass-Look mit Lichtkante, Griffleiste und weißen Aktiv-Zuständen
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

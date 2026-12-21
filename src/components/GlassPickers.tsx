@@ -106,6 +106,7 @@ export const GlassSelect = memo(function GlassSelect({
         createPortal(
           <div className="gp-overlay" role="dialog" aria-modal="true" aria-label={ariaLabel ?? 'Auswählen'} onClick={() => setOpen(false)}>
             <div className="gp-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="gp-grab" aria-hidden="true" />
               <div className="gp-head">
                 <strong>{ariaLabel || 'Auswählen'}</strong>
                 <button type="button" className="gp-icon-btn" aria-label="Schließen" onClick={() => setOpen(false)}>
@@ -226,6 +227,7 @@ export const GlassDatePicker = memo(function GlassDatePicker({
         createPortal(
           <div className="gp-overlay" role="dialog" aria-modal="true" aria-label={ariaLabel ?? 'Datum wählen'} onClick={() => setOpen(false)}>
             <div className="gp-sheet gp-cal-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="gp-grab" aria-hidden="true" />
               <div className="gp-head gp-cal-top">
                 <div>
                   <span className="gp-cal-year">{viewYear}</span>
@@ -378,11 +380,17 @@ export const GlassTimePicker = memo(function GlassTimePicker({
         createPortal(
           <div className="gp-overlay" role="dialog" aria-modal="true" aria-label={ariaLabel ?? 'Uhrzeit wählen'} onClick={() => setOpen(false)}>
             <div className="gp-sheet gp-time-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="gp-grab" aria-hidden="true" />
               <div className="gp-head">
-                <strong>{ariaLabel || 'Uhrzeit'}</strong>
-                <span className="gp-time-preview">
-                  {selH}:{selM}
-                </span>
+                <div>
+                  <span className="gp-cal-year">{ariaLabel || 'Uhrzeit'}</span>
+                  <strong className="gp-time-preview">
+                    {selH}:{selM}
+                  </strong>
+                </div>
+                <button type="button" className="gp-icon-btn" aria-label="Schließen" onClick={() => setOpen(false)}>
+                  <X size={16} />
+                </button>
               </div>
               <div className="gp-time-cols">
                 <div className="gp-time-col" ref={hRef} aria-label="Stunden">

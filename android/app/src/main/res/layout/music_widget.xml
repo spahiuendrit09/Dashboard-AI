@@ -11,7 +11,7 @@
     android:paddingEnd="18dp"
     android:paddingBottom="14dp">
 
-    <!-- Top row: squircle glass cover + crisp title/artist + compact controls when 4x1 -->
+    <!-- Top row: smoked glass squircle cover + crisp title/artist + compact controls when 4x1 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -20,8 +20,8 @@
 
         <FrameLayout
             android:id="@+id/music_art_tile"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
             android:background="@drawable/widget_art_bg">
 
             <ImageView
@@ -46,10 +46,6 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:shadowColor="#66000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="4"
                 android:text="Kein Titel aktiv"
                 android:textColor="#FFFFFFFF"
                 android:textSize="16sp"
@@ -62,16 +58,12 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:shadowColor="#55000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
                 android:text="Tippen zum Öffnen"
-                android:textColor="#DDFFFFFF"
-                android:textSize="13sp" />
+                android:textColor="#B8FFFFFF"
+                android:textSize="12.5sp" />
         </LinearLayout>
 
-        <!-- Compact bare floating controls (4x1 mode) -->
+        <!-- Compact bare floating monochrome controls (4x1 mode) -->
         <LinearLayout
             android:id="@+id/music_compact_controls"
             android:layout_width="wrap_content"
@@ -81,10 +73,10 @@
 
             <ImageView
                 android:id="@+id/music_btn_shuffle_c"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:contentDescription="Zufallswiedergabe"
-                android:padding="5.5dp"
+                android:padding="6dp"
                 android:src="@drawable/ic_w_shuffle_off" />
 
             <ImageView
@@ -98,11 +90,11 @@
 
             <ImageView
                 android:id="@+id/music_btn_play_c"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:layout_marginStart="2dp"
                 android:contentDescription="Abspielen oder Pausieren"
-                android:padding="5dp"
+                android:padding="6dp"
                 android:src="@drawable/ic_w_play" />
 
             <ImageView
@@ -115,7 +107,6 @@
                 android:src="@drawable/ic_w_next" />
         </LinearLayout>
 
-        <!-- Hidden spacer in expanded mode so header matches clean reference layout -->
         <TextView
             android:id="@+id/music_expanded_badge"
             android:layout_width="wrap_content"
@@ -130,12 +121,12 @@
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="3dp"
-        android:layout_marginTop="9dp"
+        android:layout_marginTop="10dp"
         android:max="100"
         android:progress="0"
         android:progressDrawable="@drawable/widget_progress_drawable" />
 
-    <!-- Expanded Liquid Glass Music layout matching reference screenshot -->
+    <!-- Expanded Smoked Liquid Glass Music layout -->
     <LinearLayout
         android:id="@+id/music_expanded_section"
         android:layout_width="match_parent"
@@ -155,12 +146,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:shadowColor="#55000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
                 android:text="0:00"
-                android:textColor="#EEFFFFFF"
+                android:textColor="#CCFFFFFF"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
 
@@ -168,12 +155,8 @@
                 android:id="@+id/music_time_dur"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:shadowColor="#55000000"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
                 android:text="-0:00"
-                android:textColor="#EEFFFFFF"
+                android:textColor="#CCFFFFFF"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -182,12 +165,12 @@
             android:id="@+id/music_progress_expanded"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="4.5dp"
+            android:layout_height="4dp"
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/widget_progress_drawable" />
 
-        <!-- Bare floating crisp white icons across width: Shuffle | Prev Play Next | Repeat -->
+        <!-- Bare floating crisp monochrome controls -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -197,10 +180,10 @@
 
             <ImageView
                 android:id="@+id/music_btn_shuffle"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:contentDescription="Zufallswiedergabe"
-                android:padding="6.5dp"
+                android:padding="7dp"
                 android:src="@drawable/ic_w_shuffle_off" />
 
             <LinearLayout
@@ -212,37 +195,37 @@
 
                 <ImageView
                     android:id="@+id/music_btn_prev"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:contentDescription="Zurück"
-                    android:padding="7dp"
+                    android:padding="8dp"
                     android:src="@drawable/ic_w_prev" />
 
                 <ImageView
                     android:id="@+id/music_btn_play"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:layout_marginStart="18dp"
-                    android:layout_marginEnd="18dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
                     android:contentDescription="Abspielen oder Pausieren"
-                    android:padding="7dp"
+                    android:padding="8dp"
                     android:src="@drawable/ic_w_play" />
 
                 <ImageView
                     android:id="@+id/music_btn_next"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:contentDescription="Weiter"
-                    android:padding="7dp"
+                    android:padding="8dp"
                     android:src="@drawable/ic_w_next" />
             </LinearLayout>
 
             <ImageView
                 android:id="@+id/music_btn_repeat"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:contentDescription="Wiederholen"
-                android:padding="6.5dp"
+                android:padding="7dp"
                 android:src="@drawable/ic_w_repeat_on" />
         </LinearLayout>
     </LinearLayout>

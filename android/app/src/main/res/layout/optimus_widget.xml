@@ -37,10 +37,6 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:shadowColor="#66000000"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="4"
             android:text="Optimus"
             android:textColor="#FFFFFFFF"
             android:textSize="16sp"
@@ -53,12 +49,8 @@
             android:layout_marginTop="1dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:shadowColor="#55000000"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="3"
             android:text="Dashboard · Kalender · Fokus"
-            android:textColor="#DDFFFFFF"
+            android:textColor="#B8FFFFFF"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -76,7 +68,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Öffnen"
-            android:textColor="#FF0D0F14"
+            android:textColor="#FF0B0D12"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
