@@ -59,7 +59,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Tippen zum Öffnen"
-                android:textColor="#B8FFFFFF"
+                android:textColor="#99FFFFFF"
                 android:textSize="12.5sp" />
         </LinearLayout>
 
@@ -147,7 +147,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="0:00"
-                android:textColor="#CCFFFFFF"
+                android:textColor="#99FFFFFF"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
 
@@ -156,7 +156,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="-0:00"
-                android:textColor="#CCFFFFFF"
+                android:textColor="#99FFFFFF"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>

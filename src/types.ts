@@ -130,6 +130,9 @@ export interface Settings {
   customUrls?: Partial<Record<Provider, string>>
   aiToolsEnabled?: boolean
   fx?: 'full' | 'calm' | 'lite'
+  glassTheme?: 'oled' | 'crystal'
+  wallpaperDim?: number
+  wallpaperBlur?: number
   accent?: string
   haptics?: boolean
   voiceReply?: boolean

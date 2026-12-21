@@ -24,7 +24,9 @@ public class MarketWidgetProvider extends AppWidgetProvider {
         boolean up = prefs.getBoolean("market_up", true);
         String tickers = prefs.getString("market_tickers", "Noch keine Positionen");
 
+        boolean crystal = "crystal".equals(prefs.getString("glass_theme", "oled"));
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.market_widget);
+        views.setInt(R.id.market_widget_root, "setBackgroundResource", crystal ? R.drawable.optimus_widget_bg_crystal : R.drawable.optimus_widget_bg);
         views.setTextViewText(R.id.market_widget_value, value);
         views.setTextViewText(R.id.market_widget_change, change);
         views.setTextColor(R.id.market_widget_change, up ? 0xFF4ADE80 : 0xFFFB7185);

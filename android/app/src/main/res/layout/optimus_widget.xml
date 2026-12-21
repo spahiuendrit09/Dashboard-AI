@@ -12,6 +12,7 @@
     android:paddingBottom="13dp">
 
     <FrameLayout
+        android:id="@+id/optimus_art_tile"
         android:layout_width="42dp"
         android:layout_height="42dp"
         android:background="@drawable/widget_art_bg">
@@ -50,7 +51,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Dashboard · Kalender · Fokus"
-            android:textColor="#B8FFFFFF"
+            android:textColor="#99FFFFFF"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -68,7 +69,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Öffnen"
-            android:textColor="#FF0B0D12"
+            android:textColor="#FFFFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

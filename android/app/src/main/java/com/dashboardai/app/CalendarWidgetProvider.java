@@ -34,7 +34,11 @@ public class CalendarWidgetProvider extends AppWidgetProvider {
         String dayMonth = new SimpleDateFormat("MMM", Locale.GERMAN).format(now);
         boolean isEmpty = l1 == null || l1.trim().isEmpty() || l1.toLowerCase(Locale.GERMAN).contains("keine termine");
 
+        boolean crystal = "crystal".equals(prefs.getString("glass_theme", "oled"));
+
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.calendar_widget);
+        views.setInt(R.id.cal_widget_root, "setBackgroundResource", crystal ? R.drawable.optimus_widget_bg_crystal : R.drawable.optimus_widget_bg);
+        views.setInt(R.id.cal_date_tile, "setBackgroundResource", crystal ? R.drawable.widget_art_bg_crystal : R.drawable.widget_art_bg);
         views.setTextViewText(R.id.cal_widget_header, header);
         views.setTextViewText(R.id.cal_widget_day_num, dayNum);
         views.setTextViewText(R.id.cal_widget_day_month, dayMonth);

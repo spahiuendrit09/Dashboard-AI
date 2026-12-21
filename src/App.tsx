@@ -46,6 +46,13 @@ import { timerStore } from './store/timerStore'
 import { audioStore, FOCUS_SOUNDS, useAudioState } from './store/audioStore'
 import { profileStorageKey, useProfileState } from './store/profileStore'
 import { setActiveMusicProfile } from './utils/musicDb'
+import {
+  clearWallpaperBlob,
+  compressWallpaperFile,
+  loadWallpaperBlob,
+  saveWallpaperBlob,
+  setActiveWallpaperProfile,
+} from './utils/wallpaperDb'
 import { GlassDatePicker, GlassSelect } from './components/GlassPickers'
 import { hapticError, hapticSuccess, hapticTap, setHapticsEnabled } from './utils/haptics'
 import { runLocalAssistant } from './utils/localAssistant'
@@ -156,6 +163,9 @@ interface Settings {
   customUrls?: Partial<Record<Provider, string>>
   aiToolsEnabled?: boolean
   fx?: FxMode
+  glassTheme?: GlassTheme
+  wallpaperDim?: number
+  wallpaperBlur?: number
   glass?: GlassTuning
   haptics?: boolean
   voiceReply?: boolean
@@ -164,6 +174,7 @@ interface Settings {
   notifications?: NotificationSettings
   homeWidgets?: DashboardWidgetId[]
 }
+type GlassTheme = 'oled' | 'crystal'
 interface GlassTuning { depth: number; bend: number; dispersion: number; frost: number }
 interface HighlightTarget {
   target: string
@@ -186,7 +197,11 @@ const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'low', label: 'Niedrig' },
 ]
 const PRIO_ORDER: Record<Priority, number> = { high: 0, mid: 1, low: 2 }
-const DEFAULT_GLASS: GlassTuning = { depth: 0.55, bend: 1.7, dispersion: 1.4, frost: 3 }
+const DEFAULT_GLASS: GlassTuning = { depth: 0.62, bend: 1.85, dispersion: 1.65, frost: 6 }
+const GLASS_THEME_OPTIONS: { value: GlassTheme; label: string }[] = [
+  { value: 'oled', label: 'Schwarz OLED' },
+  { value: 'crystal', label: 'Kristall' },
+]
 const FX_OPTIONS: { value: FxMode; label: string }[] = [
   { value: 'full', label: 'Voll' },
   { value: 'calm', label: 'Ruhig' },
@@ -1551,6 +1566,7 @@ function AndroidWidgetSync({
   marketChange,
   marketUp,
   marketTickers,
+  glassTheme,
 }: {
   optimusSub: string
   calHeader: string
@@ -1559,6 +1575,7 @@ function AndroidWidgetSync({
   marketChange: string
   marketUp: boolean
   marketTickers: string
+  glassTheme: GlassTheme
 }) {
   const audio = useAudioState()
   const snapshotRef = useRef({
@@ -1569,6 +1586,7 @@ function AndroidWidgetSync({
     marketChange,
     marketUp,
     marketTickers,
+    glassTheme,
   })
   snapshotRef.current = {
     optimusSub,
@@ -1578,6 +1596,7 @@ function AndroidWidgetSync({
     marketChange,
     marketUp,
     marketTickers,
+    glassTheme,
   }
 
   const pushNow = useCallback((state: ReturnType<typeof audioStore.getState>) => {
@@ -1605,6 +1624,7 @@ function AndroidWidgetSync({
       marketChange: snap.marketChange,
       marketUp: snap.marketUp,
       marketTickers: snap.marketTickers,
+      glassTheme: snap.glassTheme,
     })
 
     if (state.currentTrack) {
@@ -1642,7 +1662,7 @@ function AndroidWidgetSync({
   useEffect(() => {
     const id = window.setTimeout(() => pushNow(audioStore.getState()), 1100)
     return () => window.clearTimeout(id)
-  }, [pushNow, optimusSub, calHeader, calLines, marketValue, marketChange, marketUp, marketTickers])
+  }, [pushNow, optimusSub, calHeader, calLines, marketValue, marketChange, marketUp, marketTickers, glassTheme])
 
   // Leichtgewichtiger 5s-Sync nur während der Wiedergabe (Fortschrittsbalken im Widget & Samsung Player)
   useEffect(() => {
@@ -4063,9 +4083,59 @@ function WorkspaceApp({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  /* ---------- Effekte & Glas ---------- */
+  /* ---------- Effekte, Design & Glas ---------- */
   const fx: FxMode = settings.fx ?? defaultFx()
+  const glassTheme: GlassTheme = settings.glassTheme ?? 'oled'
+  const wallpaperDim = settings.wallpaperDim ?? 38
+  const wallpaperBlur = settings.wallpaperBlur ?? 0
+  const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(null)
+  const wallpaperInputRef = useRef<HTMLInputElement>(null)
   const glass = settings.glass ?? DEFAULT_GLASS
+
+  useEffect(() => {
+    document.documentElement.dataset.glassTheme = glassTheme
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', glassTheme === 'crystal' ? '#07060f' : '#000000')
+  }, [glassTheme])
+
+  useEffect(() => {
+    let activeUrl: string | null = null
+    let cancelled = false
+    void loadWallpaperBlob().then((blob) => {
+      if (cancelled || !blob) return
+      activeUrl = URL.createObjectURL(blob)
+      setWallpaperUrl(activeUrl)
+    })
+    return () => {
+      cancelled = true
+      if (activeUrl) URL.revokeObjectURL(activeUrl)
+    }
+  }, [])
+
+  const onWallpaperSelected = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const compressed = await compressWallpaperFile(file)
+      await saveWallpaperBlob(compressed)
+      setWallpaperUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev)
+        return URL.createObjectURL(compressed)
+      })
+      notify('Hintergrundbild aktualisiert')
+    } catch {
+      notify('Bild konnte nicht geladen werden.')
+    }
+  }
+
+  const removeWallpaper = async () => {
+    await clearWallpaperBlob()
+    setWallpaperUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return null
+    })
+    notify('Hintergrundbild entfernt')
+  }
+
   /* Nur gesetzt, wenn du an den Glas-Reglern gedreht hast. Das CSS wendet sie ausschließlich auf Karten an. */
   const glassVars = settings.glass
     ? ({
@@ -4263,7 +4333,11 @@ function WorkspaceApp({
   )
 
   return (
-    <div className={`app-shell fx-${fx}${settings.glass ? ' glass-custom' : ''}`} style={glassVars}>
+    <div
+      className={`app-shell fx-${fx}${settings.glass ? ' glass-custom' : ''}${wallpaperUrl ? ' has-wallpaper' : ''}`}
+      data-glass-theme={glassTheme}
+      style={glassVars}
+    >
       {liveStyleBlock && <style id="agent-live-style">{liveStyleBlock}</style>}
 
       <HighlightOverlay
@@ -4276,11 +4350,27 @@ function WorkspaceApp({
       />
 
       <div className="silk-backdrop">
-        {fx === 'lite' ? (
+        {wallpaperUrl ? (
+          <>
+            <img
+              src={wallpaperUrl}
+              alt=""
+              className="custom-wallpaper"
+              style={{
+                filter: wallpaperBlur > 0 ? `blur(${wallpaperBlur}px)` : undefined,
+                transform: wallpaperBlur > 0 ? 'scale(1.06)' : undefined,
+              }}
+            />
+            <div
+              className="custom-wallpaper-scrim"
+              style={{ background: `rgba(0, 0, 0, ${wallpaperDim / 100})` }}
+            />
+          </>
+        ) : fx === 'lite' ? (
           <div className="silk-static" />
         ) : (
         <Silk
-          color="#5227FF"
+          color={glassTheme === 'crystal' ? '#5227FF' : '#1c2246'}
           speed={fx === 'calm' ? 1.0 : 3.2}
           scale={1.1}
           rotation={0}
@@ -6634,6 +6724,75 @@ function WorkspaceApp({
       {/* ---- Einstellungen ---- */}
       <Sheet open={settingsOpen} onOpenChange={setSettingsOpen} title="Einstellungen" closeButton>
         <div className="sheet-body">
+          <Field label="Glas-Design">
+            <Segmented<GlassTheme>
+              value={glassTheme}
+              onChange={(v) => setSettings((st) => ({ ...st, glassTheme: v }))}
+              options={GLASS_THEME_OPTIONS}
+            />
+          </Field>
+          <p className="hint nomargin">
+            Wechselt sofort zwischen echtem Schwarz OLED Glas (Cyan-Akzent) und deinem vorherigen Kristall-Glas (Violett) — inkl. Android-Widgets.
+          </p>
+
+          <span className="eyebrow group">Dashboard-Hintergrundbild</span>
+          <div className="wallpaper-settings">
+            {wallpaperUrl && (
+              <div className="wallpaper-preview">
+                <img
+                  src={wallpaperUrl}
+                  alt="Aktuelles Hintergrundbild"
+                  style={{ filter: wallpaperBlur > 0 ? `blur(${Math.min(wallpaperBlur, 10)}px)` : undefined }}
+                />
+                <div className="wallpaper-preview-scrim" style={{ background: `rgba(0,0,0,${wallpaperDim / 100})` }} />
+              </div>
+            )}
+            <div className="wallpaper-actions">
+              <input
+                ref={wallpaperInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  void onWallpaperSelected(file)
+                }}
+              />
+              <Button size="sm" variant="filled" onClick={() => wallpaperInputRef.current?.click()}>
+                {wallpaperUrl ? 'Bild ändern' : 'Bild auswählen'}
+              </Button>
+              {wallpaperUrl && (
+                <Button size="sm" onClick={() => void removeWallpaper()}>
+                  Entfernen
+                </Button>
+              )}
+            </div>
+            {wallpaperUrl && (
+              <>
+                <SliderField
+                  label="Abdunklung"
+                  value={String(wallpaperDim)}
+                  onChange={(v) => setSettings((st) => ({ ...st, wallpaperDim: num(v) }))}
+                  min={0}
+                  max={85}
+                  step={1}
+                  suffix="%"
+                />
+                <SliderField
+                  label="Weichzeichnung"
+                  value={String(wallpaperBlur)}
+                  onChange={(v) => setSettings((st) => ({ ...st, wallpaperBlur: num(v) }))}
+                  min={0}
+                  max={24}
+                  step={1}
+                  suffix="px"
+                />
+              </>
+            )}
+          </div>
+
+          <span className="eyebrow group">Performance</span>
           <Field label="Effekte">
             <Segmented<FxMode> value={fx} onChange={(v) => setSettings((st) => ({ ...st, fx: v }))} options={FX_OPTIONS} />
           </Field>
@@ -6876,6 +7035,7 @@ function WorkspaceApp({
         marketChange={positions.length ? `Heute ${totals.day >= 0 ? '+' : ''}${totals.dayPct.toFixed(2).replace('.', ',')} %` : 'Märkte öffnen'}
         marketUp={totals.day >= 0}
         marketTickers={widgetMarketTickersText}
+        glassTheme={glassTheme}
       />
 
       <div className="tabbar-dock">
@@ -6900,6 +7060,7 @@ function App() {
 
   // Synchron setzen, damit Child-Effects (z. B. MusicTab) sofort die richtige Profil-DB lesen
   setActiveMusicProfile(activeId)
+  setActiveWallpaperProfile(activeId)
 
   const stopAudioForSwitch = useCallback(() => {
     audioStore.stop()

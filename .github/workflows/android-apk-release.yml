@@ -92,7 +92,7 @@ jobs:
 
       - name: Auto-increment Android versionCode
         run: |
-          AUTO_CODE=$(( 13 + ${GITHUB_RUN_NUMBER:-0} ))
+          AUTO_CODE=$(( 15 + ${GITHUB_RUN_NUMBER:-0} ))
           sed -i -E "s/versionCode [0-9]+/versionCode ${AUTO_CODE}/" android/app/build.gradle
           grep "versionCode" android/app/build.gradle
 
@@ -177,9 +177,9 @@ jobs:
             **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
 
             ### Highlights
-            - **Smoked Optical Liquid Glass Widgets (neu)**: Alle 4 Startbildschirm-Widgets (Kalender, Musik, Optimus, Portfolio) wurden von milchigem Nebel auf klares, getöntes Liquid Glass mit scharfem Lichtrand, hohem Kontrast auf hellen & dunklen Wallpapern und ruhigen monochromen Icons umgestellt
-            - **Kalender-Widget mit Tageskachel**: Neues ausgewogenes Layout mit dynamischem Tag/Monat-Glasfeld links, klaren Punktmarkern und sauberem Leerzustand
-            - **Liquid-Glass Dropdowns, Kalender- & Zeit-Picker**: Alle Auswahlmenüs, der Kalender-Dropdown und die Zeitauswahl folgen jetzt exakt demselben Smoked-Glass-Look mit Lichtkante, Griffleiste und weißen Aktiv-Zuständen
+            - **Glas-Design umschaltbar (Schwarz OLED ↔ Kristall)**: In den Einstellungen sofort zwischen echtem **Schwarz OLED Glas** (Cyan/Indigo) und deinem **Kristall-Glas** (Violett, mit klarem Lichtrand & Dispersion) wechseln — inkl. automatischer Umstellung aller 4 Android-Widgets
+            - **Echtes optisches Liquid Glass**: Mehrschichtige Glasränder mit chromatischer Kantenreflexion, Sättigungs-Boost & präziser Tiefenwirkung inspiriert von `samasante/liquid-glass`
+            - **Eigenes Dashboard-Hintergrundbild**: Lade jedes Foto direkt vom Handy hoch (lokal komprimiert in IndexedDB), mit einstellbarer Abdunklung & Weichzeichnung direkt hinter den Glaskarten
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

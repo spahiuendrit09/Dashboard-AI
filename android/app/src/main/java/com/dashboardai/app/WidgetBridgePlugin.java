@@ -42,6 +42,7 @@ public class WidgetBridgePlugin extends Plugin {
         ed.putString("market_change", call.getString("marketChange", "Heute 0,0 %"));
         ed.putBoolean("market_up", Boolean.TRUE.equals(call.getBoolean("marketUp", true)));
         ed.putString("market_tickers", call.getString("marketTickers", "Noch keine Positionen"));
+        ed.putString("glass_theme", call.getString("glassTheme", "oled"));
         ed.apply();
 
         refreshAllWidgets(ctx);
