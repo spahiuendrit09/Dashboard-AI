@@ -56,6 +56,7 @@ jobs:
           rm -rf android/app/src/main/assets/public/assets/aistudio
 
       - name: Restore & verify persistent keystore
+        id: keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -63,35 +64,48 @@ jobs:
             echo "::error::ANDROID_KEYSTORE_BASE64 Secret fehlt! Ohne festen Keystore entsteht ein anderes Zertifikat (Signaturfehler auf dem Handy)."
             exit 1
           fi
+          KS_PATH="$RUNNER_TEMP/fixed-debug.keystore"
           mkdir -p "$HOME/.android"
-          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$HOME/.android/debug.keystore"
-          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KS_PATH"
+          if [ ! -s "$KS_PATH" ]; then
             echo "::error::Keystore-Datei ist nach dem Base64-Decode leer."
             exit 1
           fi
+          cp "$KS_PATH" "$HOME/.android/debug.keystore"
           KEYTOOL_OUT=$(keytool -list -v \
             -J-Duser.language=en \
-            -keystore "$HOME/.android/debug.keystore" \
+            -keystore "$KS_PATH" \
             -storepass android \
             -alias androiddebugkey)
           printf '%s\n' "$KEYTOOL_OUT" | grep -E "Alias name:|Valid from:|SHA256:" || printf '%s\n' "$KEYTOOL_OUT"
-          echo "Fester Keystore geladen und verifiziert."
+          KS_SHA=$(printf '%s\n' "$KEYTOOL_OUT" | awk -F'SHA256:' '/SHA256:/ {gsub(/[ \r\t]/, "", $2); print toupper($2); exit}')
+          if [ -z "$KS_SHA" ]; then
+            echo "::error::Konnte SHA-256 nicht aus dem Keystore lesen."
+            exit 1
+          fi
+          echo "path=$KS_PATH" >> "$GITHUB_OUTPUT"
+          echo "sha256=$KS_SHA" >> "$GITHUB_OUTPUT"
+          echo "Fester Keystore geladen (SHA256: $KS_SHA)."
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
       - name: Auto-increment Android versionCode
         run: |
-          AUTO_CODE=$(( 10 + ${GITHUB_RUN_NUMBER:-0} ))
+          AUTO_CODE=$(( 12 + ${GITHUB_RUN_NUMBER:-0} ))
           sed -i -E "s/versionCode [0-9]+/versionCode ${AUTO_CODE}/" android/app/build.gradle
           grep "versionCode" android/app/build.gradle
 
       - name: Build Android APK
         working-directory: android
+        env:
+          DASHBOARD_DEBUG_KEYSTORE: ${{ steps.keystore.outputs.path }}
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Rename & verify APK signature
         id: cert
+        env:
+          EXPECTED_SHA: ${{ steps.keystore.outputs.sha256 }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk Dashboard-AI.apk
           ls -lh Dashboard-AI.apk
@@ -106,11 +120,16 @@ jobs:
           fi
           CERT_COLON=$(echo "$CERT_HEX" | sed 's/../&:/g; s/:$//')
           echo "sha256=$CERT_COLON" >> "$GITHUB_OUTPUT"
-          echo "Signatur-SHA256 der APK: $CERT_COLON"
+          echo "Signatur-SHA256 der APK:      $CERT_COLON"
+          echo "Erwarteter Keystore-SHA256:   $EXPECTED_SHA"
+          if [ "$CERT_COLON" != "$EXPECTED_SHA" ]; then
+            echo "::error::Gradle hat NICHT mit dem festen Keystore signiert! APK ($CERT_COLON) != Keystore ($EXPECTED_SHA)"
+            exit 1
+          fi
           if [ "$CERT_COLON" != "30:22:0E:FD:9A:02:54:B9:99:66:C0:33:26:AD:D1:BE:60:DD:96:37:5D:36:C4:1E:36:02:6E:05:F1:31:4D:EE" ]; then
-            echo "::warning::Zertifikat ($CERT_COLON) weicht vom alten v1.1.0-Hash (30:22:0E:...:4D:EE) ab. Falls du noch die alte App installiert hast, einmal sauber deinstallieren und diese APK neu installieren — ab dann bleibt der Hash durch ANDROID_KEYSTORE_BASE64 immer gleich."
+            echo "::warning::APK ist korrekt mit deinem ANDROID_KEYSTORE_BASE64 ($CERT_COLON) signiert, weicht aber vom alten v1.1.0-Hash ab. Falls die installierte App noch ein altes Zertifikat hat, einmalig deinstallieren & neu installieren — ab dann klappen alle Updates."
           else
-            echo "::notice::Zertifikat stimmt exakt mit dem installierten Zertifikat überein."
+            echo "::notice::Zertifikat stimmt exakt mit dem Keystore UND der installierten App überein."
           fi
 
       - name: Upload APK artifact
