@@ -9,6 +9,8 @@ import android.content.SharedPreferences;
 import android.view.View;
 import android.widget.RemoteViews;
 
+import java.util.Locale;
+
 public class CalendarWidgetProvider extends AppWidgetProvider {
 
     @Override
@@ -20,7 +22,7 @@ public class CalendarWidgetProvider extends AppWidgetProvider {
 
     static void updateWidget(Context context, AppWidgetManager manager, int widgetId) {
         SharedPreferences prefs = context.getSharedPreferences(WidgetBridgePlugin.PREFS_NAME, Context.MODE_PRIVATE);
-        String header = prefs.getString("cal_header", "Kalender");
+        String header = prefs.getString("cal_header", "Kalender").toUpperCase(Locale.GERMAN);
         String l1 = prefs.getString("cal_line1", "Keine Termine geplant");
         String l2 = prefs.getString("cal_line2", "");
         String l3 = prefs.getString("cal_line3", "");
@@ -29,9 +31,9 @@ public class CalendarWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.cal_widget_header, header);
         views.setTextViewText(R.id.cal_widget_line1, l1);
         views.setTextViewText(R.id.cal_widget_line2, l2);
-        views.setViewVisibility(R.id.cal_widget_line2, l2.isEmpty() ? View.GONE : View.VISIBLE);
+        views.setViewVisibility(R.id.cal_widget_row2, l2.isEmpty() ? View.GONE : View.VISIBLE);
         views.setTextViewText(R.id.cal_widget_line3, l3);
-        views.setViewVisibility(R.id.cal_widget_line3, l3.isEmpty() ? View.GONE : View.VISIBLE);
+        views.setViewVisibility(R.id.cal_widget_row3, l3.isEmpty() ? View.GONE : View.VISIBLE);
 
         Intent openIntent = new Intent(context, MainActivity.class);
         openIntent.putExtra("widget_action", "open_calendar");

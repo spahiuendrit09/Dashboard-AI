@@ -20,14 +20,19 @@ public class MarketWidgetProvider extends AppWidgetProvider {
     static void updateWidget(Context context, AppWidgetManager manager, int widgetId) {
         SharedPreferences prefs = context.getSharedPreferences(WidgetBridgePlugin.PREFS_NAME, Context.MODE_PRIVATE);
         String value = prefs.getString("market_value", "–");
-        String change = prefs.getString("market_change", "Heute 0,0 %");
+        String change = prefs.getString("market_change", "+0,0 %");
         boolean up = prefs.getBoolean("market_up", true);
         String tickers = prefs.getString("market_tickers", "Noch keine Positionen");
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.market_widget);
         views.setTextViewText(R.id.market_widget_value, value);
         views.setTextViewText(R.id.market_widget_change, change);
-        views.setTextColor(R.id.market_widget_change, up ? 0xFF34D399 : 0xFFFB7185);
+        views.setTextColor(R.id.market_widget_change, up ? 0xFF4ADE80 : 0xFFFB7185);
+        views.setInt(
+                R.id.market_widget_change,
+                "setBackgroundResource",
+                up ? R.drawable.widget_change_up : R.drawable.widget_change_down
+        );
         views.setTextViewText(R.id.market_widget_tickers, tickers);
 
         Intent openIntent = new Intent(context, MainActivity.class);

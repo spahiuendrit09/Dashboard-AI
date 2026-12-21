@@ -1,68 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Natives Android Liquid-Glass Card-Design (inspiriert von Glisse):
-     transparente Glasfläche, dezente chromatische Kanten-Refraktion & heller Specular-Rim -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- 1. Äußere weiche Glas-Kante / chromatische Dispersion (Violet -> Cyan) -->
+    <!-- Outer specular glass rim (diagonal top-left to bottom-right light catch) -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
             <gradient
-                android:angle="135"
-                android:startColor="#88C4B5FD"
-                android:centerColor="#44FFFFFF"
-                android:endColor="#887DD3FC" />
+                android:angle="315"
+                android:startColor="#CCFFFFFF"
+                android:centerColor="#26FFFFFF"
+                android:endColor="#85FFFFFF" />
         </shape>
     </item>
 
-    <!-- 2. Transparente Liquid-Glass-Füllung (lässt das Handy-Wallpaper durchscheinen) -->
+    <!-- Inner neutral frosted crystal body (no muddy purple tint) -->
     <item
-        android:bottom="1.5dp"
-        android:left="1.5dp"
-        android:right="1.5dp"
-        android:top="1.5dp">
+        android:left="1dp"
+        android:top="1dp"
+        android:right="1dp"
+        android:bottom="1dp">
         <shape android:shape="rectangle">
-            <corners android:radius="24.5dp" />
-            <gradient
-                android:angle="145"
-                android:startColor="#66231C4A"
-                android:centerColor="#4A171433"
-                android:endColor="#6611243E" />
-        </shape>
-    </item>
-
-    <!-- 3. Oberer Specular-Lichtglanz (Glass-Kuppel-Reflexion) -->
-    <item
-        android:bottom="34dp"
-        android:left="2dp"
-        android:right="2dp"
-        android:top="2dp">
-        <shape android:shape="rectangle">
-            <corners
-                android:bottomLeftRadius="18dp"
-                android:bottomRightRadius="18dp"
-                android:topLeftRadius="24dp"
-                android:topRightRadius="24dp" />
+            <corners android:radius="25dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#3BFFFFFF"
-                android:centerColor="#14FFFFFF"
+                android:startColor="#590B0E14"
+                android:centerColor="#450A0C12"
+                android:endColor="#5E080A0F" />
+        </shape>
+    </item>
+
+    <!-- Top convex specular glass sheen -->
+    <item
+        android:left="1.5dp"
+        android:top="1.5dp"
+        android:right="1.5dp"
+        android:bottom="20dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="24dp"
+                android:topRightRadius="24dp"
+                android:bottomLeftRadius="12dp"
+                android:bottomRightRadius="12dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#30FFFFFF"
+                android:centerColor="#0EFFFFFF"
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>
 
-    <!-- 4. Feiner innerer Glas-Rim -->
+    <!-- Subtle inner bottom rim reflection -->
     <item
-        android:bottom="1.5dp"
-        android:left="1.5dp"
-        android:right="1.5dp"
-        android:top="1.5dp">
+        android:left="1dp"
+        android:top="1dp"
+        android:right="1dp"
+        android:bottom="1dp">
         <shape android:shape="rectangle">
-            <corners android:radius="24.5dp" />
+            <corners android:radius="25dp" />
             <stroke
-                android:width="0.75dp"
-                android:color="#55FFFFFF" />
+                android:width="0.6dp"
+                android:color="#1FFFFFFF" />
         </shape>
     </item>
-
 </layer-list>

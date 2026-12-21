@@ -50,12 +50,16 @@ import { setActiveMusicProfile } from './utils/musicDb'
 import { hapticError, hapticSuccess, hapticTap, setHapticsEnabled } from './utils/haptics'
 import { runLocalAssistant } from './utils/localAssistant'
 import {
+  consumePendingWakeCommand,
   isSpeechRecognitionSupported,
   playWakeChime,
   speakText,
+  startBackgroundWakeService,
   startVoiceListening,
   startWakeWordListener,
+  stopBackgroundWakeService,
   stopSpeaking,
+  subscribeNativeWakeEvents,
 } from './utils/voice'
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -64,7 +68,13 @@ import {
   sendInstantNotification,
   syncScheduledNotifications,
 } from './utils/notifications'
-import { consumePendingWidgetAction, syncAndroidHomeWidgets } from './utils/widgetBridge'
+import {
+  consumePendingWidgetAction,
+  stopAndroidMediaSession,
+  subscribeAndroidMediaActions,
+  syncAndroidHomeWidgets,
+  syncAndroidMediaSession,
+} from './utils/widgetBridge'
 import { addDaysYmd, daysUntilYmd, parseYmdUtc, useDebouncedStored } from './utils/storage'
 import type {
   BudgetEntry,
@@ -150,6 +160,7 @@ interface Settings {
   haptics?: boolean
   voiceReply?: boolean
   wakeWord?: boolean
+  wakeWordBackground?: boolean
   notifications?: NotificationSettings
   homeWidgets?: DashboardWidgetId[]
 }
@@ -1531,7 +1542,7 @@ function Segmented<T extends string>({
   return <SegmentedControl size={size} items={options} value={value} onValueChange={(v) => onChange(v as T)} />
 }
 
-/** Isolierter Synchronisierer für native Android-Startbildschirm-Widgets (keine App-Re-Renders bei Musik-Ticks). */
+/** Isolierter Synchronisierer für native Android-Startbildschirm-Widgets & Samsung Media-Player (keine App-Re-Renders bei Musik-Ticks). */
 function AndroidWidgetSync({
   optimusSub,
   calHeader,
@@ -1550,37 +1561,105 @@ function AndroidWidgetSync({
   marketTickers: string
 }) {
   const audio = useAudioState()
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void syncAndroidHomeWidgets({
-        optimusSub,
-        musicTitle: audio.currentTrack?.title || 'Kein Titel aktiv',
-        musicArtist: audio.currentTrack?.artist || audio.currentTrack?.folder || 'Tippen zum Öffnen',
-        musicPlaying: audio.trackPlaying,
-        calHeader,
-        calLine1: calLines[0] || 'Keine Termine geplant',
-        calLine2: calLines[1] || '',
-        calLine3: calLines[2] || '',
-        marketValue,
-        marketChange,
-        marketUp,
-        marketTickers,
-      })
-    }, 1200)
-    return () => window.clearTimeout(id)
-  }, [
+  const snapshotRef = useRef({
     optimusSub,
-    audio.currentTrack?.title,
-    audio.currentTrack?.artist,
-    audio.currentTrack?.folder,
-    audio.trackPlaying,
     calHeader,
     calLines,
     marketValue,
     marketChange,
     marketUp,
     marketTickers,
+  })
+  snapshotRef.current = {
+    optimusSub,
+    calHeader,
+    calLines,
+    marketValue,
+    marketChange,
+    marketUp,
+    marketTickers,
+  }
+
+  const pushNow = useCallback((state: ReturnType<typeof audioStore.getState>) => {
+    const snap = snapshotRef.current
+    const prog = audioStore.getProgress()
+    const durMs = Math.max(0, Math.round((prog.duration || state.currentTrack?.duration || 0) * 1000))
+    const posMs = Math.max(0, Math.min(durMs || Number.MAX_SAFE_INTEGER, Math.round((prog.currentTime || 0) * 1000)))
+    const pct = durMs > 0 ? Math.min(100, Math.max(0, Math.round((posMs / durMs) * 100))) : 0
+
+    void syncAndroidHomeWidgets({
+      optimusSub: snap.optimusSub,
+      musicTitle: state.currentTrack?.title || 'Kein Titel aktiv',
+      musicArtist: state.currentTrack?.artist || state.currentTrack?.folder || 'Tippen zum Öffnen',
+      musicPlaying: state.trackPlaying,
+      musicShuffle: state.shuffle,
+      musicRepeat: state.repeat,
+      musicProgress: pct,
+      musicPosMs: posMs,
+      musicDurMs: durMs,
+      calHeader: snap.calHeader,
+      calLine1: snap.calLines[0] || 'Keine Termine geplant',
+      calLine2: snap.calLines[1] || '',
+      calLine3: snap.calLines[2] || '',
+      marketValue: snap.marketValue,
+      marketChange: snap.marketChange,
+      marketUp: snap.marketUp,
+      marketTickers: snap.marketTickers,
+    })
+
+    if (state.currentTrack) {
+      void syncAndroidMediaSession({
+        title: state.currentTrack.title,
+        artist: state.currentTrack.artist || 'Lokale Musik',
+        album: state.currentTrack.folder || 'Meine Musik',
+        playing: state.trackPlaying,
+        shuffle: state.shuffle,
+        repeat: state.repeat,
+        positionMs: posMs,
+        durationMs: durMs,
+      })
+    } else {
+      void stopAndroidMediaSession()
+    }
+  }, [])
+
+  // Schnelle Reaktion bei Musik-Wechsel, Play/Pause, Shuffle & Repeat
+  useEffect(() => {
+    const id = window.setTimeout(() => pushNow(audioStore.getState()), 120)
+    return () => window.clearTimeout(id)
+  }, [
+    pushNow,
+    audio.currentTrack?.id,
+    audio.currentTrack?.title,
+    audio.currentTrack?.artist,
+    audio.currentTrack?.folder,
+    audio.trackPlaying,
+    audio.shuffle,
+    audio.repeat,
   ])
+
+  // Debounced Sync für Kalender-, Markt- & Optimus-Änderungen
+  useEffect(() => {
+    const id = window.setTimeout(() => pushNow(audioStore.getState()), 1100)
+    return () => window.clearTimeout(id)
+  }, [pushNow, optimusSub, calHeader, calLines, marketValue, marketChange, marketUp, marketTickers])
+
+  // Leichtgewichtiger 5s-Sync nur während der Wiedergabe (Fortschrittsbalken im Widget & Samsung Player)
+  useEffect(() => {
+    if (!audio.trackPlaying || !audio.currentTrack) return
+    const timer = window.setInterval(() => {
+      pushNow(audioStore.getState())
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [pushNow, audio.trackPlaying, audio.currentTrack])
+
+  // Sofort-Sync nach nativer Seek-Steuerung im Samsung Media-Player
+  useEffect(() => {
+    const onSeekSync = () => pushNow(audioStore.getState())
+    window.addEventListener('optimus-media-sync', onSeekSync)
+    return () => window.removeEventListener('optimus-media-sync', onSeekSync)
+  }, [pushNow])
+
   return null
 }
 
@@ -1987,9 +2066,9 @@ function WorkspaceApp({
   )
   const activeHomeWidgets: DashboardWidgetId[] = settings.homeWidgets ?? DEFAULT_HOME_WIDGETS
 
-  // Deep-Link-Aktionen von nativen Android-Startbildschirm-Widgets verarbeiten
+  // Deep-Link- & Hintergrund-Media-Aktionen von nativen Android-Widgets & Samsung Media-Player verarbeiten
   useEffect(() => {
-    const handleAction = (action: string) => {
+    const handleAction = (action: string, value?: number) => {
       if (!action) return
       if (action === 'open_optimus') {
         setAiOpen(true)
@@ -2004,8 +2083,21 @@ function WorkspaceApp({
         setActiveTab('Markets')
       } else if (action === 'music_toggle') {
         audioStore.toggleTrackPlay()
+      } else if (action === 'music_play') {
+        audioStore.resumeTrack()
+      } else if (action === 'music_pause') {
+        audioStore.pauseTrack()
       } else if (action === 'music_next') {
         audioStore.nextTrack()
+      } else if (action === 'music_prev') {
+        audioStore.prevTrack()
+      } else if (action === 'music_shuffle') {
+        audioStore.toggleShuffle()
+      } else if (action === 'music_repeat') {
+        audioStore.cycleRepeat()
+      } else if (action === 'music_seek' && typeof value === 'number' && Number.isFinite(value)) {
+        audioStore.seekTo(Math.max(0, value / 1000))
+        window.dispatchEvent(new CustomEvent('optimus-media-sync'))
       }
     }
     const listener = (ev: Event) => {
@@ -2013,8 +2105,12 @@ function WorkspaceApp({
       handleAction(detail)
     }
     window.addEventListener('optimus-widget-action', listener)
-    void consumePendingWidgetAction().then(handleAction)
-    return () => window.removeEventListener('optimus-widget-action', listener)
+    const unsubscribeMedia = subscribeAndroidMediaActions((ev) => handleAction(ev.action, ev.value))
+    void consumePendingWidgetAction().then((a) => handleAction(a))
+    return () => {
+      window.removeEventListener('optimus-widget-action', listener)
+      unsubscribeMedia()
+    }
   }, [])
 
   // Native Android Kalender-/Prüfungs-/HA-Benachrichtigungen debounced synchron halten (kein Bridge-Lag beim schnellen Tippen)
@@ -3649,28 +3745,67 @@ function WorkspaceApp({
   const toggleVoiceRef = useRef(toggleVoiceListen)
   toggleVoiceRef.current = toggleVoiceListen
 
-  // „Hey Optimus“ Wake-Word-Modus (aktiv, solange die App geöffnet ist)
+  const triggerWake = useCallback(
+    (cmd: string) => {
+      playWakeChime()
+      hapticTap()
+      setAiOpen(true)
+      setAiView('chat')
+      const cleaned = cmd.trim()
+      if (cleaned) {
+        void sendAiRef.current(cleaned, { fromVoice: true })
+        return
+      }
+      if (settings.voiceReply === false) {
+        toggleVoiceRef.current(true)
+      } else {
+        speakText('Ja? Ich hör zu.', true, () => {
+          toggleVoiceRef.current(true)
+        })
+      }
+    },
+    [settings.voiceReply],
+  )
+  const triggerWakeRef = useRef(triggerWake)
+  triggerWakeRef.current = triggerWake
+
+  // Native Hintergrund-Wake-Events („Hey Optimus“ vom Startbildschirm oder aus anderen Apps)
   useEffect(() => {
-    if (!settings.wakeWord || voiceListening || focusLocked || aiBusy) return
+    const unsub = subscribeNativeWakeEvents((cmd) => {
+      triggerWakeRef.current(cmd)
+    })
+    void consumePendingWakeCommand().then((res) => {
+      if (res.triggered) {
+        window.setTimeout(() => triggerWakeRef.current(res.command), 350)
+      }
+    })
+    return () => unsub()
+  }, [])
+
+  // Hintergrund-Wake-Dienst auf Android synchron halten
+  useEffect(() => {
+    if (settings.wakeWord && settings.wakeWordBackground && !focusLocked) {
+      void startBackgroundWakeService('de-DE').then((res) => {
+        if (res === 'unsupported') {
+          notify('Hintergrund-Modus ist nur in der Android-App verfügbar.')
+          setSettings((st) => ({ ...st, wakeWordBackground: false }))
+        } else if (res === 'denied') {
+          notify('Mikrofon-Berechtigung fehlt – Hintergrund-Modus pausiert.')
+          setSettings((st) => ({ ...st, wakeWordBackground: false }))
+        }
+      })
+    } else {
+      void stopBackgroundWakeService()
+    }
+  }, [settings.wakeWord, settings.wakeWordBackground, focusLocked, notify, setSettings])
+
+  // „Hey Optimus“ In-App Wake-Word-Modus (läuft, wenn Hintergrund-Dienst aus ist)
+  useEffect(() => {
+    if (!settings.wakeWord || settings.wakeWordBackground || voiceListening || focusLocked || aiBusy) return
     if (!isSpeechRecognitionSupported()) return
     const stopWake = startWakeWordListener({
       lang: 'de-DE',
-      onWake: (cmd) => {
-        playWakeChime()
-        hapticTap()
-        setAiOpen(true)
-        setAiView('chat')
-        if (cmd.trim()) {
-          void sendAiRef.current(cmd.trim(), { fromVoice: true })
-        } else {
-          speakText('Ja? Ich hör zu.', settings.voiceReply !== false, () => {
-            toggleVoiceRef.current(true)
-          })
-          if (settings.voiceReply === false) {
-            toggleVoiceRef.current(true)
-          }
-        }
-      },
+      onWake: (cmd) => triggerWakeRef.current(cmd),
       onError: (msg) => {
         notify(msg)
         setSettings((st) => ({ ...st, wakeWord: false }))
@@ -3679,7 +3814,7 @@ function WorkspaceApp({
     return () => {
       stopWake?.()
     }
-  }, [settings.wakeWord, settings.voiceReply, voiceListening, focusLocked, aiBusy, notify, setSettings])
+  }, [settings.wakeWord, settings.wakeWordBackground, voiceListening, focusLocked, aiBusy, notify, setSettings])
 
   useEffect(() => {
     return () => {
@@ -6578,14 +6713,32 @@ function WorkspaceApp({
           <div className="studio-item">
             <div className="studio-item-meta">
               <strong>„Hey Optimus“ Zuhör-Modus</strong>
-              <span>Hört auf „Hey Optimus“ (aktiv, solange die App offen ist)</span>
+              <span>Hört auf „Hey Optimus“ und öffnet Optimus direkt</span>
             </div>
             <Toggle
               checked={Boolean(settings.wakeWord)}
               label="Hey Optimus aktivieren"
               onChange={(v) => {
-                setSettings((st) => ({ ...st, wakeWord: v }))
+                setSettings((st) => ({ ...st, wakeWord: v, wakeWordBackground: v ? st.wakeWordBackground : false }))
                 notify(v ? '„Hey Optimus“ aktiviert' : '„Hey Optimus“ deaktiviert')
+              }}
+            />
+          </div>
+          <div className="studio-item">
+            <div className="studio-item-meta">
+              <strong>Auch im Hintergrund (Startbildschirm)</strong>
+              <span>Android: leise Benachrichtigung hält „Hey Optimus“ überall bereit</span>
+            </div>
+            <Toggle
+              checked={Boolean(settings.wakeWord && settings.wakeWordBackground)}
+              label="Hey Optimus im Hintergrund aktivieren"
+              onChange={(v) => {
+                setSettings((st) => ({ ...st, wakeWord: v ? true : st.wakeWord, wakeWordBackground: v }))
+                notify(
+                  v
+                    ? 'Hintergrund-Zuhören aktiv — sag überall „Hey Optimus“'
+                    : 'Hintergrund-Zuhören gestoppt',
+                )
               }}
             />
           </div>

@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
 import type { FocusSoundId } from '../types'
 import { getTrackBlob, type LocalTrackMeta } from '../utils/musicDb'
@@ -222,6 +223,7 @@ function revokeActiveUrl() {
 }
 
 function updateMediaSession(track: LocalTrackMeta | null) {
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') return
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
   try {
     if (!track) {

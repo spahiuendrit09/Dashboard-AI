@@ -134,6 +134,7 @@ export interface Settings {
   haptics?: boolean
   voiceReply?: boolean
   wakeWord?: boolean
+  wakeWordBackground?: boolean
   notifications?: NotificationSettings
   homeWidgets?: DashboardWidgetId[]
 }

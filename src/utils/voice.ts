@@ -2,15 +2,20 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 
 interface OptimusVoiceNativePlugin {
-  isAvailable(): Promise<{ available: boolean; permission: 'granted' | 'denied' | 'prompt' }>
+  isAvailable(): Promise<{ available: boolean; onDevice?: boolean; permission: 'granted' | 'denied' | 'prompt' }>
   ensurePermission(): Promise<{ granted: boolean }>
-  startListening(options: { lang: string }): Promise<void>
+  startListening(options: { lang: string; wakeMode?: boolean }): Promise<void>
   stopListening(): Promise<void>
   cancelListening(): Promise<void>
-  addListener(eventName: 'voicePartial', listener: (data: { text: string }) => void): Promise<{ remove: () => Promise<void> }>
-  addListener(eventName: 'voiceFinal', listener: (data: { text: string }) => void): Promise<{ remove: () => Promise<void> }>
+  startWakeService(options: { lang: string }): Promise<{ started: boolean }>
+  stopWakeService(): Promise<void>
+  isWakeServiceRunning(): Promise<{ running: boolean }>
+  consumePendingWake(): Promise<{ triggered: boolean; command: string }>
+  addListener(eventName: 'voicePartial', listener: (data: { text: string; alternatives?: string[] }) => void): Promise<{ remove: () => Promise<void> }>
+  addListener(eventName: 'voiceFinal', listener: (data: { text: string; alternatives?: string[] }) => void): Promise<{ remove: () => Promise<void> }>
   addListener(eventName: 'voiceError', listener: (data: { code: string; message: string }) => void): Promise<{ remove: () => Promise<void> }>
   addListener(eventName: 'voiceEnd', listener: () => void): Promise<{ remove: () => Promise<void> }>
+  addListener(eventName: 'wakeDetected', listener: (data: { command: string }) => void): Promise<{ remove: () => Promise<void> }>
 }
 
 const OptimusVoiceNative = registerPlugin<OptimusVoiceNativePlugin>('OptimusVoice')
@@ -150,7 +155,7 @@ function startNativeAndroidListening(opts: VoiceListenOptions): () => void {
         cleanup()
         return
       }
-      await OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE' })
+      await OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE', wakeMode: false })
     } catch (e) {
       if (!active) return
       active = false
@@ -265,11 +270,76 @@ export interface WakeWordOptions {
   onError?: (message: string) => void
 }
 
-const WAKE_REGEX = /\b(?:hey|hi|hallo|ok|okay|he|ey)?\s*optimus\b[,:;.!?]?\s*(.*)$/i
+const WAKE_PREFIX_RE = /(?:^|\s)(?:hey|ey|he|hi|hallo|ok|okay|yo|oye|hei|eh)?\s*(?:optimus|optimuss|opti\s+mus{1,2}|optemus)\b[,:;.!?\-]*\s*(.*)$/i
+const WAKE_FUZZY_RE = /(?:^|\s)(?:hey|ey|he|hi|hallo|ok|okay|yo|hei)\s+(?:optimist|optimum|octimus|optimas|optimuz|optima|optimis|opti\s+muss)\b[,:;.!?\-]*\s*(.*)$/i
+
+function extractWakeCommand(candidates: string[]): string | null {
+  for (const raw of candidates) {
+    const text = (raw ?? '').trim()
+    if (!text) continue
+    const m1 = text.match(WAKE_PREFIX_RE)
+    if (m1) return (m1[1] ?? '').trim()
+    const m2 = text.match(WAKE_FUZZY_RE)
+    if (m2) return (m2[1] ?? '').trim()
+  }
+  return null
+}
+
+export type WakeServiceStartResult = 'started' | 'denied' | 'unsupported'
+
+export async function startBackgroundWakeService(lang = 'de-DE'): Promise<WakeServiceStartResult> {
+  if (!isNativeAndroid()) return 'unsupported'
+  try {
+    const res = await OptimusVoiceNative.startWakeService({ lang })
+    return res?.started ? 'started' : 'denied'
+  } catch {
+    return 'denied'
+  }
+}
+
+export async function stopBackgroundWakeService(): Promise<void> {
+  if (!isNativeAndroid()) return
+  try {
+    await OptimusVoiceNative.stopWakeService()
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function consumePendingWakeCommand(): Promise<{ triggered: boolean; command: string }> {
+  if (!isNativeAndroid()) return { triggered: false, command: '' }
+  try {
+    const res = await OptimusVoiceNative.consumePendingWake()
+    return { triggered: Boolean(res?.triggered), command: res?.command ?? '' }
+  } catch {
+    return { triggered: false, command: '' }
+  }
+}
+
+export function subscribeNativeWakeEvents(handler: (command: string) => void): () => void {
+  if (!isNativeAndroid()) return () => {}
+  let handle: { remove: () => Promise<void> } | null = null
+  let cancelled = false
+  void OptimusVoiceNative.addListener('wakeDetected', (data) => {
+    handler(data?.command ?? '')
+  })
+    .then((h) => {
+      if (cancelled) {
+        void h.remove()
+      } else {
+        handle = h
+      }
+    })
+    .catch(() => {})
+  return () => {
+    cancelled = true
+    if (handle) void handle.remove()
+  }
+}
 
 /**
  * Kontinuierlicher „Hey Optimus“-Zuhör-Modus (aktiv, solange die App geöffnet ist).
- * Auf Android nutzt er das native OptimusVoice-Plugin; im Browser Web Speech API.
+ * Auf Android nutzt er das native OptimusVoice-Plugin (mit On-Device-Präferenz); im Browser Web Speech API.
  */
 export function startWakeWordListener(opts: WakeWordOptions): (() => void) | null {
   if (isNativeAndroid()) {
@@ -296,16 +366,16 @@ export function startWakeWordListener(opts: WakeWordOptions): (() => void) | nul
       clearTimer()
       restartTimer = window.setTimeout(() => {
         if (!stopped && !permissionBlocked) {
-          OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE' }).catch(() => schedule(2000))
+          OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE', wakeMode: true }).catch(() => schedule(2000))
         }
       }, delayMs)
     }
 
-    const handleText = (text: string, isFinal: boolean) => {
+    const handleCandidates = (text: string, alternatives: string[] | undefined, isFinal: boolean) => {
       if (stopped) return
-      const m = text.match(WAKE_REGEX)
-      if (!m) return
-      const trailing = (m[1] ?? '').trim()
+      const pool = [text, ...(alternatives ?? [])].filter(Boolean)
+      const trailing = extractWakeCommand(pool)
+      if (trailing === null) return
       if (trailing.length > 0 && !isFinal) return
       const now = Date.now()
       if (now - lastTriggerAt < 2200) return
@@ -314,7 +384,7 @@ export function startWakeWordListener(opts: WakeWordOptions): (() => void) | nul
       clearTimer()
       cleanup()
       OptimusVoiceNative.cancelListening().catch(() => {})
-      opts.onWake(trailing)
+      window.setTimeout(() => opts.onWake(trailing), 160)
     }
 
     const setup = async () => {
@@ -326,22 +396,26 @@ export function startWakeWordListener(opts: WakeWordOptions): (() => void) | nul
           opts.onError?.('Mikrofon-Berechtigung fehlt – „Hey Optimus“ wurde pausiert.')
           return
         }
-        const p1 = await OptimusVoiceNative.addListener('voicePartial', (d) => handleText(d?.text ?? '', false))
-        const p2 = await OptimusVoiceNative.addListener('voiceFinal', (d) => handleText(d?.text ?? '', true))
+        const p1 = await OptimusVoiceNative.addListener('voicePartial', (d) =>
+          handleCandidates(d?.text ?? '', d?.alternatives, false),
+        )
+        const p2 = await OptimusVoiceNative.addListener('voiceFinal', (d) =>
+          handleCandidates(d?.text ?? '', d?.alternatives, true),
+        )
         const p3 = await OptimusVoiceNative.addListener('voiceError', (d) => {
           if (stopped) return
           if (d?.code === 'not-allowed') {
             permissionBlocked = true
             opts.onError?.(d.message)
           } else {
-            schedule(d?.code === 'no-speech' ? 900 : 2000)
+            schedule(d?.code === 'no-speech' ? 600 : d?.code === 'busy' ? 1400 : 2000)
           }
         })
         const p4 = await OptimusVoiceNative.addListener('voiceEnd', () => {
-          if (!stopped && !permissionBlocked) schedule(750)
+          if (!stopped && !permissionBlocked) schedule(550)
         })
         handles.push(p1, p2, p3, p4)
-        if (!stopped) await OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE' })
+        if (!stopped) await OptimusVoiceNative.startListening({ lang: opts.lang ?? 'de-DE', wakeMode: true })
       } catch {
         if (!stopped) schedule(2200)
       }
@@ -408,10 +482,9 @@ export function startWakeWordListener(opts: WakeWordOptions): (() => void) | nul
       }
       const text = latest.trim()
       if (!text) return
-      const m = text.match(WAKE_REGEX)
-      if (!m) return
+      const trailing = extractWakeCommand([text])
+      if (trailing === null) return
 
-      const trailing = (m[1] ?? '').trim()
       const now = Date.now()
       if (now - lastTriggerAt < 2200) return
 
@@ -513,8 +586,18 @@ export function speakText(raw: string, enabled: boolean, onDone?: () => void): v
     if (deVoice) utter.voice = deVoice
 
     if (onDone) {
-      utter.onend = () => onDone()
-      utter.onerror = () => onDone()
+      let finished = false
+      const doneOnce = () => {
+        if (finished) return
+        finished = true
+        window.clearTimeout(fallbackTimer)
+        onDone()
+      }
+      // Sicherheits-Fallback: Android WebView feuert onend manchmal nicht zuverlässig
+      const fallbackMs = Math.min(2600, Math.max(950, text.length * 65))
+      const fallbackTimer = window.setTimeout(doneOnce, fallbackMs)
+      utter.onend = doneOnce
+      utter.onerror = doneOnce
     }
 
     window.speechSynthesis.speak(utter)

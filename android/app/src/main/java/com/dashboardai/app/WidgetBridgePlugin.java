@@ -26,6 +26,14 @@ public class WidgetBridgePlugin extends Plugin {
         ed.putString("music_title", call.getString("musicTitle", "Kein Titel aktiv"));
         ed.putString("music_artist", call.getString("musicArtist", "Tippen zum Öffnen"));
         ed.putBoolean("music_playing", Boolean.TRUE.equals(call.getBoolean("musicPlaying", false)));
+        ed.putBoolean("music_shuffle", Boolean.TRUE.equals(call.getBoolean("musicShuffle", false)));
+        ed.putString("music_repeat", call.getString("musicRepeat", "all"));
+        Integer progress = call.getInt("musicProgress", 0);
+        ed.putInt("music_progress", progress == null ? 0 : Math.max(0, Math.min(100, progress)));
+        Double posMs = call.getDouble("musicPosMs", 0.0);
+        Double durMs = call.getDouble("musicDurMs", 0.0);
+        ed.putLong("music_pos_ms", posMs == null ? 0L : Math.max(0L, Math.round(posMs)));
+        ed.putLong("music_dur_ms", durMs == null ? 0L : Math.max(0L, Math.round(durMs)));
         ed.putString("cal_header", call.getString("calHeader", "Kalender"));
         ed.putString("cal_line1", call.getString("calLine1", "Keine Termine geplant"));
         ed.putString("cal_line2", call.getString("calLine2", ""));
