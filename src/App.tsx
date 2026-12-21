@@ -33,6 +33,7 @@ import { SearchIcon } from './icons/SearchIcon'
 import { LayersIcon } from './icons/Layers'
 import SplitText from './components/SplitText'
 import Silk from './components/Silk'
+import { LiquidGlassDefs } from './components/LiquidGlassDefs'
 import { FocusTimerPanel } from './components/FocusTimerPanel'
 import { TimerStatusPill } from './components/TimerStatusPill'
 import { MiniPlayer } from './components/MiniPlayer'
@@ -197,7 +198,7 @@ const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'low', label: 'Niedrig' },
 ]
 const PRIO_ORDER: Record<Priority, number> = { high: 0, mid: 1, low: 2 }
-const DEFAULT_GLASS: GlassTuning = { depth: 0.62, bend: 1.85, dispersion: 1.65, frost: 6 }
+const DEFAULT_GLASS: GlassTuning = { depth: 0.56, bend: 2.0, dispersion: 2.2, frost: 8 }
 const GLASS_THEME_OPTIONS: { value: GlassTheme; label: string }[] = [
   { value: 'oled', label: 'Schwarz OLED' },
   { value: 'crystal', label: 'Kristall' },
@@ -207,12 +208,8 @@ const FX_OPTIONS: { value: FxMode; label: string }[] = [
   { value: 'calm', label: 'Ruhig' },
   { value: 'lite', label: 'Leicht' },
 ]
-/** Auf Mobilgeräten / Touch-Displays standardmäßig "Leicht" (statischer Verlauf, flüssige 60fps), Desktop "Ruhig". */
-const defaultFx = (): FxMode => {
-  if (typeof window === 'undefined') return 'calm'
-  const isTouch = window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth <= 760
-  return isTouch ? 'lite' : 'calm'
-}
+/** Standardmäßig "Ruhig" auf allen Geräten, damit echtes Liquid Glass (Unschärfe & Lichtbrechung) auch auf dem Handy aktiv ist. */
+const defaultFx = (): FxMode => 'calm'
 const COLORS = ['#8b7bff', '#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#f472b6', '#2dd4bf']
 const ACCENT_PRESETS = ['#8b7bff', '#38bdf8', '#4ade80', '#f472b6', '#fbbf24', '#fb7185']
 const HI_COLORS: Record<HiTone, string> = {
@@ -4086,7 +4083,7 @@ function WorkspaceApp({
   /* ---------- Effekte, Design & Glas ---------- */
   const fx: FxMode = settings.fx ?? defaultFx()
   const glassTheme: GlassTheme = settings.glassTheme ?? 'oled'
-  const wallpaperDim = settings.wallpaperDim ?? 38
+  const wallpaperDim = settings.wallpaperDim ?? 24
   const wallpaperBlur = settings.wallpaperBlur ?? 0
   const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(null)
   const wallpaperInputRef = useRef<HTMLInputElement>(null)
@@ -4338,6 +4335,7 @@ function WorkspaceApp({
       data-glass-theme={glassTheme}
       style={glassVars}
     >
+      <LiquidGlassDefs />
       {liveStyleBlock && <style id="agent-live-style">{liveStyleBlock}</style>}
 
       <HighlightOverlay
@@ -4370,8 +4368,8 @@ function WorkspaceApp({
           <div className="silk-static" />
         ) : (
         <Silk
-          color={glassTheme === 'crystal' ? '#5227FF' : '#1c2246'}
-          speed={fx === 'calm' ? 1.0 : 3.2}
+          color={glassTheme === 'crystal' ? '#1677ff' : '#132a5c'}
+          speed={fx === 'calm' ? 0.9 : 3.2}
           scale={1.1}
           rotation={0}
           noiseIntensity={1.0}

@@ -92,7 +92,7 @@ jobs:
 
       - name: Auto-increment Android versionCode
         run: |
-          AUTO_CODE=$(( 15 + ${GITHUB_RUN_NUMBER:-0} ))
+          AUTO_CODE=$(( 16 + ${GITHUB_RUN_NUMBER:-0} ))
           sed -i -E "s/versionCode [0-9]+/versionCode ${AUTO_CODE}/" android/app/build.gradle
           grep "versionCode" android/app/build.gradle
 
@@ -177,9 +177,10 @@ jobs:
             **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
 
             ### Highlights
-            - **Glas-Design umschaltbar (Schwarz OLED ↔ Kristall)**: In den Einstellungen sofort zwischen echtem **Schwarz OLED Glas** (Cyan/Indigo) und deinem **Kristall-Glas** (Violett, mit klarem Lichtrand & Dispersion) wechseln — inkl. automatischer Umstellung aller 4 Android-Widgets
-            - **Echtes optisches Liquid Glass**: Mehrschichtige Glasränder mit chromatischer Kantenreflexion, Sättigungs-Boost & präziser Tiefenwirkung inspiriert von `samasante/liquid-glass`
-            - **Eigenes Dashboard-Hintergrundbild**: Lade jedes Foto direkt vom Handy hoch (lokal komprimiert in IndexedDB), mit einstellbarer Abdunklung & Weichzeichnung direkt hinter den Glaskarten
+            - **Echte Apple-iOS-26-Liquid-Glass-Engine (Snell's Law + RGB-Dispersion)**: Eigene SVG-Meniskus-Lichtbrechung mit 3-Kanal-chromatischer-Aberration an abgerundeten Rändern für Dropdowns, Kalender, Zeitauswahl, Tab-Leiste, Mini-Player & Optimus-Panel
+            - **Echtes Glas jetzt auch standardmäßig auf dem Handy aktiv**: Mobilgeräte starten nicht mehr im matten „Leicht“-Modus ohne Blur, sondern mit echtem lichtbrechendem Glas (und selbst „Leicht“ bleibt jetzt durchscheinend mit Lichtkanten)
+            - **Kristall-Modus neu aufgebaut**: Ultra-klares iOS-26-Azur-Glas mit prismatischem Weiß/Cyan/Magenta-Rand, hellem Glanzbogen und sanftem Textschatten für beste Lesbarkeit — weiterhin live umschaltbar zu **Schwarz OLED**
+            - **Alle 4 Android-Widgets überarbeitet**: Neue optische Kristall- und OLED-Glas-Hintergründe mit radialen Ecken-Lichtern, Fresnel-Kanten, prismatischen Rändern & klaren Textschatten (inkl. neuer Kristall-Pille im Optimus-Widget)
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

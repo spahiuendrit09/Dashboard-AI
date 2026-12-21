@@ -23,6 +23,7 @@ public class OptimusWidgetProvider extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.optimus_widget);
         views.setInt(R.id.optimus_widget_root, "setBackgroundResource", crystal ? R.drawable.optimus_widget_bg_crystal : R.drawable.optimus_widget_bg);
         views.setInt(R.id.optimus_art_tile, "setBackgroundResource", crystal ? R.drawable.widget_art_bg_crystal : R.drawable.widget_art_bg);
+        views.setInt(R.id.optimus_widget_action, "setBackgroundResource", crystal ? R.drawable.optimus_widget_btn_crystal : R.drawable.optimus_widget_btn);
         views.setTextViewText(R.id.optimus_widget_sub, prefs.getString("optimus_sub", "Dashboard · Kalender · Fokus"));
 
         Intent openIntent = new Intent(context, MainActivity.class);

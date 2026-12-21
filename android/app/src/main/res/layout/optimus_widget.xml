@@ -38,6 +38,9 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
+            android:shadowColor="#66000000"
+            android:shadowDy="1"
+            android:shadowRadius="3.5"
             android:text="Optimus"
             android:textColor="#FFFFFFFF"
             android:textSize="16sp"
@@ -50,8 +53,11 @@
             android:layout_marginTop="1dp"
             android:ellipsize="end"
             android:maxLines="1"
+            android:shadowColor="#55000000"
+            android:shadowDy="1"
+            android:shadowRadius="2.5"
             android:text="Dashboard · Kalender · Fokus"
-            android:textColor="#99FFFFFF"
+            android:textColor="#CCFFFFFF"
             android:textSize="12sp" />
     </LinearLayout>
 

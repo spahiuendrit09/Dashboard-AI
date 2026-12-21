@@ -1,65 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 1dp Directional Specular Rim: top-left 28% white fading to bottom-right 3% white -->
+    <!-- 1.2dp Directional Specular Rim: crisp white top-left -> cyan -> muted -> indigo -->
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="22dp" />
+            <corners android:radius="26dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#47FFFFFF"
-                android:centerColor="#1AFFFFFF"
-                android:endColor="#08FFFFFF" />
+                android:startColor="#80FFFFFF"
+                android:centerColor="#2E38D9FF"
+                android:endColor="#406B73FF" />
         </shape>
     </item>
 
-    <!-- True Dark OLED Glass Body (#000000 tinted ~65-86% for crisp contrast & OLED power savings) -->
+    <!-- Smoked Dark OLED Liquid Glass body (translucent, not an opaque black slab) -->
     <item
-        android:left="1dp"
-        android:top="1dp"
-        android:right="1dp"
-        android:bottom="1dp">
+        android:left="1.2dp"
+        android:top="1.2dp"
+        android:right="1.2dp"
+        android:bottom="1.2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="21dp" />
+            <corners android:radius="24.8dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#B3080A10"
-                android:centerColor="#CC020306"
-                android:endColor="#E0000000" />
+                android:startColor="#8C0B1220"
+                android:centerColor="#A603060C"
+                android:endColor="#BA000000" />
         </shape>
     </item>
 
-    <!-- Subtle electric cyan / indigo ambient glow tucked inside the glass edges -->
+    <!-- Subtle top-left radial lens gleam -->
     <item
-        android:left="1dp"
-        android:top="1dp"
-        android:right="1dp"
-        android:bottom="1dp">
+        android:left="1.2dp"
+        android:top="1.2dp"
+        android:right="1.2dp"
+        android:bottom="1.2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="21dp" />
+            <corners android:radius="24.8dp" />
             <gradient
-                android:angle="315"
-                android:startColor="#1F38D9FF"
-                android:centerColor="#00000000"
-                android:endColor="#216B73FF" />
+                android:type="radial"
+                android:gradientRadius="150dp"
+                android:centerX="0.14"
+                android:centerY="0.10"
+                android:startColor="#33FFFFFF"
+                android:centerColor="#1A38D9FF"
+                android:endColor="#00000000" />
         </shape>
     </item>
 
-    <!-- Crisp subtle upper glass catch-light ribbon -->
+    <!-- Subtle bottom-right chromatic indigo refraction glow -->
     <item
-        android:left="1.5dp"
-        android:top="1dp"
-        android:right="1.5dp"
-        android:bottom="34dp">
+        android:left="1.2dp"
+        android:top="1.2dp"
+        android:right="1.2dp"
+        android:bottom="1.2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="24.8dp" />
+            <gradient
+                android:type="radial"
+                android:gradientRadius="160dp"
+                android:centerX="0.88"
+                android:centerY="0.88"
+                android:startColor="#336B73FF"
+                android:endColor="#00000000" />
+        </shape>
+    </item>
+
+    <!-- Crisp upper convex catch-light ribbon -->
+    <item
+        android:left="1.8dp"
+        android:top="1.2dp"
+        android:right="1.8dp"
+        android:bottom="32dp">
         <shape android:shape="rectangle">
             <corners
-                android:topLeftRadius="20.5dp"
-                android:topRightRadius="20.5dp"
-                android:bottomLeftRadius="14dp"
-                android:bottomRightRadius="14dp" />
+                android:topLeftRadius="24dp"
+                android:topRightRadius="24dp"
+                android:bottomLeftRadius="16dp"
+                android:bottomRightRadius="16dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#1AFFFFFF"
+                android:startColor="#26FFFFFF"
                 android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+
+    <!-- Inner Fresnel hairline -->
+    <item
+        android:left="1.5dp"
+        android:top="1.5dp"
+        android:right="1.5dp"
+        android:bottom="1.5dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="24.5dp" />
+            <stroke
+                android:width="0.6dp"
+                android:color="#33FFFFFF" />
         </shape>
     </item>
 </layer-list>
