@@ -142,41 +142,41 @@ export function LiquidGlassDefs() {
     document.documentElement.dataset.lgSvg = supported ? 'on' : 'off'
     if (!supported) return
 
-    const sheetMap = buildMeniscusMap(192, 192, 28, 34, 1.54)
-    const barMap = buildMeniscusMap(256, 84, 40, 22, 1.52)
-    const pillMap = buildMeniscusMap(160, 56, 26, 15, 1.5)
+    const sheetMap = buildMeniscusMap(224, 224, 30, 32, 1.46)
+    const barMap = buildMeniscusMap(280, 92, 44, 20, 1.44)
+    const pillMap = buildMeniscusMap(180, 62, 28, 14, 1.42)
     if (!sheetMap || !barMap || !pillMap) return
 
     setSpecs([
       {
         id: 'lg-lens-sheet',
         map: sheetMap,
-        scaleR: 22,
-        scaleG: 26,
-        scaleB: 31,
-        blur: 0.7,
-        saturate: 1.5,
-        brightness: 1.06,
+        scaleR: 10,
+        scaleG: 11.5,
+        scaleB: 13,
+        blur: 1.05,
+        saturate: 1.24,
+        brightness: 1.04,
       },
       {
         id: 'lg-lens-bar',
         map: barMap,
-        scaleR: 15,
-        scaleG: 18,
-        scaleB: 22,
-        blur: 0.55,
-        saturate: 1.45,
-        brightness: 1.05,
+        scaleR: 7,
+        scaleG: 8.2,
+        scaleB: 9.4,
+        blur: 0.9,
+        saturate: 1.2,
+        brightness: 1.03,
       },
       {
         id: 'lg-lens-pill',
         map: pillMap,
-        scaleR: 10,
-        scaleG: 12,
-        scaleB: 15,
-        blur: 0.35,
-        saturate: 1.35,
-        brightness: 1.04,
+        scaleR: 5,
+        scaleG: 5.8,
+        scaleB: 6.6,
+        blur: 0.65,
+        saturate: 1.16,
+        brightness: 1.02,
       },
     ])
   }, [])

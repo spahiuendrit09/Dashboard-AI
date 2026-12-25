@@ -198,7 +198,7 @@ const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'low', label: 'Niedrig' },
 ]
 const PRIO_ORDER: Record<Priority, number> = { high: 0, mid: 1, low: 2 }
-const DEFAULT_GLASS: GlassTuning = { depth: 0.56, bend: 2.0, dispersion: 2.2, frost: 8 }
+const DEFAULT_GLASS: GlassTuning = { depth: 0.44, bend: 1.35, dispersion: 0.85, frost: 14 }
 const GLASS_THEME_OPTIONS: { value: GlassTheme; label: string }[] = [
   { value: 'oled', label: 'Schwarz OLED' },
   { value: 'crystal', label: 'Kristall' },
@@ -4368,8 +4368,8 @@ function WorkspaceApp({
           <div className="silk-static" />
         ) : (
         <Silk
-          color={glassTheme === 'crystal' ? '#1677ff' : '#132a5c'}
-          speed={fx === 'calm' ? 0.9 : 3.2}
+          color={glassTheme === 'crystal' ? '#3e5778' : '#162133'}
+          speed={fx === 'calm' ? 0.65 : 2.2}
           scale={1.1}
           rotation={0}
           noiseIntensity={1.0}

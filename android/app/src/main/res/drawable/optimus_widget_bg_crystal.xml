@@ -1,76 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 1.5dp Prismatic Specular Rim: crisp white top-left -> ice cyan -> soft magenta/lavender bottom-right -->
+    <!-- Subtle smooth frosted rim: soft white top-left -> muted mist -> gentle slate -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#F5FFFFFF"
-                android:centerColor="#A67DD3FC"
-                android:endColor="#CCF0ABFC" />
+                android:startColor="#8CFFFFFF"
+                android:centerColor="#40CBDCEB"
+                android:endColor="#4AA4B6CC" />
         </shape>
     </item>
 
-    <!-- Ultra-clear translucent Apple Liquid Glass body (no muddy dark purple slab) -->
+    <!-- Muted frosted glass body with balanced translucency and calm slate-blue depth -->
     <item
-        android:left="1.4dp"
-        android:top="1.4dp"
-        android:right="1.4dp"
-        android:bottom="1.4dp">
+        android:left="1.2dp"
+        android:top="1.2dp"
+        android:right="1.2dp"
+        android:bottom="1.2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="24.6dp" />
+            <corners android:radius="24.8dp" />
             <gradient
-                android:angle="300"
-                android:startColor="#4DFFFFFF"
-                android:centerColor="#2B0E3A8A"
-                android:endColor="#400B2254" />
+                android:angle="310"
+                android:startColor="#40E2ECF7"
+                android:centerColor="#52263448"
+                android:endColor="#6B182233" />
         </shape>
     </item>
 
-    <!-- Top-left radial lens caustic / specular reflection -->
+    <!-- Soft ambient diffused glow top-left -->
     <item
-        android:left="1.4dp"
-        android:top="1.4dp"
-        android:right="1.4dp"
-        android:bottom="1.4dp">
+        android:left="1.2dp"
+        android:top="1.2dp"
+        android:right="1.2dp"
+        android:bottom="1.2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="24.6dp" />
+            <corners android:radius="24.8dp" />
             <gradient
                 android:type="radial"
-                android:gradientRadius="160dp"
-                android:centerX="0.16"
-                android:centerY="0.12"
-                android:startColor="#52FFFFFF"
+                android:gradientRadius="165dp"
+                android:centerX="0.18"
+                android:centerY="0.14"
+                android:startColor="#33FFFFFF"
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>
 
-    <!-- Bottom-right chromatic edge dispersion glow (cyan + soft pink/violet) -->
+    <!-- Soft ambient cool mist glow bottom-right -->
     <item
-        android:left="1.4dp"
-        android:top="1.4dp"
-        android:right="1.4dp"
-        android:bottom="1.4dp">
+        android:left="1.2dp"
+        android:top="1.2dp"
+        android:right="1.2dp"
+        android:bottom="1.2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="24.6dp" />
+            <corners android:radius="24.8dp" />
             <gradient
                 android:type="radial"
                 android:gradientRadius="170dp"
-                android:centerX="0.88"
+                android:centerX="0.86"
                 android:centerY="0.88"
-                android:startColor="#4038BDF8"
-                android:centerColor="#24E879F9"
+                android:startColor="#299AB8D9"
                 android:endColor="#00000000" />
         </shape>
     </item>
 
-    <!-- Convex upper meniscus catch-light sheen -->
+    <!-- Glossy subtle upper highlight band -->
     <item
         android:left="2dp"
-        android:top="1.4dp"
+        android:top="1.2dp"
         android:right="2dp"
-        android:bottom="30dp">
+        android:bottom="34dp">
         <shape android:shape="rectangle">
             <corners
                 android:topLeftRadius="24dp"
@@ -79,23 +78,23 @@
                 android:bottomRightRadius="16dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#52FFFFFF"
-                android:centerColor="#14FFFFFF"
+                android:startColor="#30FFFFFF"
+                android:centerColor="#0DFFFFFF"
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>
 
-    <!-- Razor-thin inner Fresnel hairline -->
+    <!-- Delicate inner frosted hairline -->
     <item
-        android:left="1.6dp"
-        android:top="1.6dp"
-        android:right="1.6dp"
-        android:bottom="1.6dp">
+        android:left="1.4dp"
+        android:top="1.4dp"
+        android:right="1.4dp"
+        android:bottom="1.4dp">
         <shape android:shape="rectangle">
-            <corners android:radius="24.4dp" />
+            <corners android:radius="24.6dp" />
             <stroke
-                android:width="0.7dp"
-                android:color="#66FFFFFF" />
+                android:width="0.6dp"
+                android:color="#3DFFFFFF" />
         </shape>
     </item>
 </layer-list>

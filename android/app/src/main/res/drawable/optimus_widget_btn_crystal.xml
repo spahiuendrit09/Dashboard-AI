@@ -5,34 +5,33 @@
             <corners android:radius="999dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#F0FFFFFF"
-                android:centerColor="#8C7DD3FC"
-                android:endColor="#B3E879F9" />
+                android:startColor="#A6FFFFFF"
+                android:endColor="#4DCBDCEB" />
         </shape>
     </item>
     <item
-        android:left="1.2dp"
-        android:top="1.2dp"
-        android:right="1.2dp"
-        android:bottom="1.2dp">
+        android:left="1.1dp"
+        android:top="1.1dp"
+        android:right="1.1dp"
+        android:bottom="1.1dp">
         <shape android:shape="rectangle">
             <corners android:radius="999dp" />
             <gradient
                 android:angle="0"
-                android:startColor="#8038BDF8"
-                android:endColor="#806366F1" />
+                android:startColor="#739AB8D9"
+                android:endColor="#737B8FA8" />
         </shape>
     </item>
     <item
         android:left="2dp"
-        android:top="1.4dp"
+        android:top="1.2dp"
         android:right="2dp"
         android:bottom="16dp">
         <shape android:shape="rectangle">
             <corners android:radius="999dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#4DFFFFFF"
+                android:startColor="#38FFFFFF"
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>
