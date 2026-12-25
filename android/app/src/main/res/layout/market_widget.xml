@@ -3,7 +3,7 @@
     android:id="@+id/market_widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/optimus_widget_bg"
+    android:background="@drawable/widget_bg_transparent"
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingStart="18dp"
@@ -20,7 +20,7 @@
         <ImageView
             android:layout_width="15dp"
             android:layout_height="15dp"
-            android:alpha="0.88"
+            android:alpha="0.92"
             android:contentDescription="Marktkurs"
             android:src="@drawable/ic_w_market" />
 
@@ -31,8 +31,11 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
+            android:shadowColor="#A6000000"
+            android:shadowDy="1.5"
+            android:shadowRadius="4.5"
             android:text="Portfolio"
-            android:textColor="#B3FFFFFF"
+            android:textColor="#EBFFFFFF"
             android:textSize="12.5sp"
             android:textStyle="bold" />
 
@@ -58,9 +61,9 @@
         android:layout_marginTop="9dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:shadowColor="#66000000"
-        android:shadowDy="1"
-        android:shadowRadius="3.5"
+        android:shadowColor="#B3000000"
+        android:shadowDy="1.5"
+        android:shadowRadius="5"
         android:text="–"
         android:textColor="#FFFFFFFF"
         android:textSize="24sp"
@@ -71,7 +74,7 @@
         android:layout_height="0.6dp"
         android:layout_marginTop="9dp"
         android:layout_marginBottom="8dp"
-        android:background="#2EFFFFFF"
+        android:background="#38FFFFFF"
         android:contentDescription="" />
 
     <TextView
@@ -80,10 +83,10 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="2"
-        android:shadowColor="#55000000"
-        android:shadowDy="1"
-        android:shadowRadius="2.5"
+        android:shadowColor="#A6000000"
+        android:shadowDy="1.5"
+        android:shadowRadius="4.5"
         android:text="Noch keine Positionen"
-        android:textColor="#CCFFFFFF"
+        android:textColor="#EBFFFFFF"
         android:textSize="12sp" />
 </LinearLayout>

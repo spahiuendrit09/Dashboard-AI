@@ -16,9 +16,11 @@ const MiniProgressLine = memo(function MiniProgressLine() {
 interface MiniPlayerProps {
   onOpenMusic: () => void
   hidden?: boolean
+  glassKey?: string
 }
 
-export const MiniPlayer = memo(function MiniPlayer({ onOpenMusic, hidden = false }: MiniPlayerProps) {
+export const MiniPlayer = memo(function MiniPlayer({ onOpenMusic, hidden = false, glassKey }: MiniPlayerProps) {
+  void glassKey
   const audio = useAudioState()
   if (hidden) return null
 

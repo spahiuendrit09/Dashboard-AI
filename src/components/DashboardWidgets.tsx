@@ -1,10 +1,10 @@
 import { memo } from 'react'
-import { ArrowDown, ArrowUp, Calendar, Droplets, GraduationCap, Lock, Mic, Music2, Pause, Play, RotateCcw, SkipForward, SlidersHorizontal, Sparkles, Timer, TrendingUp, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpenCheck, Calendar, Check, Droplets, Flame, GraduationCap, Lock, Mic, Music2, Pause, Play, RotateCcw, SkipForward, SlidersHorizontal, Sparkles, Timer, TrendingUp, Wallet } from 'lucide-react'
 import { Button, Glass, Modal, Switch } from 'glisse'
 import { formatClock, timerStore, useTimerMeta, useTimerRemaining } from '../store/timerStore'
 import { audioStore, useAudioState } from '../store/audioStore'
 import { hapticTap } from '../utils/haptics'
-import type { DashboardWidgetId, Task, TimetableLesson } from '../types'
+import type { DashboardWidgetId, Exam, Habit, Task, TimetableLesson } from '../types'
 
 export const DEFAULT_HOME_WIDGETS: DashboardWidgetId[] = [
   'optimus_bar',
@@ -30,6 +30,8 @@ export const WIDGET_META: Record<DashboardWidgetId, { title: string; desc: strin
   music_mini: { title: 'Musik-Widget', desc: 'Aktueller Song mit Play, Pause & Skip', wide: true },
   budget_mini: { title: 'Monatsbudget', desc: 'Verbleibendes Limit oder aktuelle Monatsbilanz' },
   water_mini: { title: 'Wasser-Tracker', desc: 'Tagesziel mit schnellem +250-ml-Tipp' },
+  habits_mini: { title: 'Habits & Streaks', desc: 'Tages-Gewohnheiten direkt abhaken & Streaks sehen', wide: true },
+  exams_mini: { title: 'Prüfungs-Countdown', desc: 'Nächste Prüfung mit Tage-Countdown & Fortschritt', wide: true },
 }
 
 export const ALL_WIDGET_IDS: DashboardWidgetId[] = [
@@ -38,6 +40,8 @@ export const ALL_WIDGET_IDS: DashboardWidgetId[] = [
   'next_lesson',
   'next_event',
   'calendar_mini',
+  'exams_mini',
+  'habits_mini',
   'market_mini',
   'grades_avg',
   'budget_mini',
@@ -100,6 +104,23 @@ function FocusMiniWidget({
           <Lock size={13} /> Sperren
         </button>
       </div>
+      {!meta.running && (
+        <div className="dw-preset-row" aria-label="Fokus-Dauer schnell wählen">
+          {[15, 25, 45, 60].map((mins) => (
+            <button
+              key={mins}
+              type="button"
+              className={`dw-preset-btn${meta.focusMinutes === mins ? ' is-active' : ''}`}
+              onClick={() => {
+                hapticTap()
+                timerStore.setPreset(mins, mins >= 45 ? 10 : 5)
+              }}
+            >
+              {mins}m
+            </button>
+          ))}
+        </div>
+      )}
     </Glass>
   )
 }
@@ -168,6 +189,9 @@ export interface DashboardWidgetsProps {
   currency: 'EUR' | 'USD'
   waterMl: number
   waterGoalMl: number
+  habits: Habit[]
+  todayYmd: string
+  nextExam: Exam | null
   onVoice: () => void
   onOpenOptimus: () => void
   onOpenFocus: () => void
@@ -176,12 +200,15 @@ export interface DashboardWidgetsProps {
   onOpenCalendar: () => void
   onOpenMarkets: () => void
   onOpenGrades: () => void
+  onOpenExams: () => void
   onOpenMusic: () => void
   onOpenBudget: () => void
   onAddWater: (ml: number) => void
   onResetWater: () => void
   onToggleTask: (id: string) => void
+  onToggleHabit: (id: string) => void
   onManage: () => void
+  glassKey?: string
 }
 
 export const DashboardWidgets = memo(function DashboardWidgets({
@@ -199,6 +226,9 @@ export const DashboardWidgets = memo(function DashboardWidgets({
   currency,
   waterMl,
   waterGoalMl,
+  habits,
+  todayYmd,
+  nextExam,
   onVoice,
   onOpenOptimus,
   onOpenFocus,
@@ -207,13 +237,17 @@ export const DashboardWidgets = memo(function DashboardWidgets({
   onOpenCalendar,
   onOpenMarkets,
   onOpenGrades,
+  onOpenExams,
   onOpenMusic,
   onOpenBudget,
   onAddWater,
   onResetWater,
   onToggleTask,
+  onToggleHabit,
   onManage,
+  glassKey,
 }: DashboardWidgetsProps) {
+  void glassKey
   if (!activeWidgets.length) {
     return (
       <div className="dw-empty-bar">
@@ -461,6 +495,85 @@ export const DashboardWidgets = memo(function DashboardWidgets({
             )
           }
 
+          if (id === 'habits_mini') {
+            const doneCount = habits.filter((h) => h.lastDoneDate === todayYmd).length
+            return (
+              <Glass key={id} className="dw-card is-wide">
+                <div className="dw-head">
+                  <span className="dw-label"><Flame size={14} /> Habits heute</span>
+                  <span className="dw-sub">{habits.length ? `${doneCount}/${habits.length} erledigt` : 'Keine angelegt'}</span>
+                </div>
+                {habits.length === 0 ? (
+                  <span className="dw-sub">Lege unter „Habits &amp; Streaks“ dein erstes Tages-Habit an.</span>
+                ) : (
+                  <div className="dw-habit-list">
+                    {habits.slice(0, 4).map((h) => {
+                      const doneToday = h.lastDoneDate === todayYmd
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          className={`dw-habit-pill${doneToday ? ' is-done' : ''}`}
+                          onClick={() => {
+                            hapticTap()
+                            onToggleHabit(h.id)
+                          }}
+                        >
+                          <span className="dw-habit-check">{doneToday && <Check size={11} />}</span>
+                          <span className="dw-habit-title">{h.title}</span>
+                          {h.streak > 0 && <span className="dw-habit-streak">🔥 {h.streak}</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </Glass>
+            )
+          }
+
+          if (id === 'exams_mini') {
+            const daysDiff = nextExam
+              ? Math.round((new Date(`${nextExam.date}T00:00:00`).getTime() - new Date(`${todayYmd}T00:00:00`).getTime()) / 86400000)
+              : null
+            const countdownLabel =
+              daysDiff === null
+                ? ''
+                : daysDiff < 0
+                  ? 'Vorbei'
+                  : daysDiff === 0
+                    ? 'Heute'
+                    : daysDiff === 1
+                      ? 'Morgen'
+                      : `in ${daysDiff} Tagen`
+            const progress = nextExam?.progress ?? 0
+            return (
+              <Glass key={id} className="dw-card is-wide">
+                <div className="dw-head">
+                  <span className="dw-label"><BookOpenCheck size={14} /> Prüfungs-Countdown</span>
+                  <button type="button" className="dw-link" onClick={onOpenExams}>Prüfungen</button>
+                </div>
+                {nextExam ? (
+                  <button type="button" className="dw-main-btn" onClick={onOpenExams}>
+                    <div className="dw-exam-top">
+                      <strong className="dw-med">{nextExam.title}</strong>
+                      <span className={`due-chip ${daysDiff !== null && daysDiff <= 2 ? 'late' : 'today'}`}>{countdownLabel}</span>
+                    </div>
+                    <span className="dw-sub">
+                      {nextExam.subject}{nextExam.topic ? ` · ${nextExam.topic}` : ''} · {progress}% vorbereitet
+                    </span>
+                    <div className="dw-water-bar" style={{ marginTop: 6 }} aria-hidden="true">
+                      <div className="dw-water-fill" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
+                    </div>
+                  </button>
+                ) : (
+                  <button type="button" className="dw-main-btn" onClick={onOpenExams}>
+                    <span className="dw-sub">Keine Prüfung eingetragen — tippen zum Hinzufügen.</span>
+                  </button>
+                )}
+              </Glass>
+            )
+          }
+
           return null
         })}
       </div>
@@ -555,8 +668,8 @@ export function WidgetManagerModal({
           )
         })}
         <div className="dw-android-box">
-          <strong><Sparkles size={13} style={{ verticalAlign: -2 }} /> Liquid-Glass Widgets für deinen Handy-Startbildschirm</strong>
-          <span>Halte deinen Android-Startbildschirm lange gedrückt → <strong>Widgets</strong> → <strong>Dashboard AI</strong>. Alle Karten nutzen das transparente Liquid-Glass-Design:</span>
+          <strong><Sparkles size={13} style={{ verticalAlign: -2 }} /> Samsung One UI Startbildschirm-Widgets</strong>
+          <span>Halte deinen Startbildschirm lange gedrückt → <strong>Widgets</strong> → <strong>Dashboard AI</strong>. Standardmäßig im schwebenden Stil ohne große Hintergrund-Card (umschaltbar unter Einstellungen):</span>
           <div className="dw-android-chips">
             <span className="dw-android-chip">Optimus</span>
             <span className="dw-android-chip">Musik-Player</span>

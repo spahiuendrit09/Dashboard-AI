@@ -42,8 +42,9 @@ public class MusicWidgetProvider extends AppWidgetProvider {
         boolean expanded = minHeight >= 108;
 
         boolean crystal = "crystal".equals(prefs.getString("glass_theme", "oled"));
+        boolean floating = prefs.getBoolean("widget_floating", true);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.music_widget);
-        views.setInt(R.id.music_widget_root, "setBackgroundResource", crystal ? R.drawable.optimus_widget_bg_crystal : R.drawable.optimus_widget_bg);
+        views.setInt(R.id.music_widget_root, "setBackgroundResource", floating ? R.drawable.widget_bg_transparent : (crystal ? R.drawable.optimus_widget_bg_crystal : R.drawable.optimus_widget_bg));
         views.setInt(R.id.music_art_tile, "setBackgroundResource", crystal ? R.drawable.widget_art_bg_crystal : R.drawable.widget_art_bg);
         views.setTextViewText(R.id.music_widget_title, title);
         views.setTextViewText(R.id.music_widget_artist, artist);

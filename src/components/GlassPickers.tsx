@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Glass } from 'glisse'
 import { Calendar as CalendarIcon, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react'
 
 export interface GlassSelectItem {
@@ -105,7 +106,7 @@ export const GlassSelect = memo(function GlassSelect({
       {open &&
         createPortal(
           <div className="gp-overlay" role="dialog" aria-modal="true" aria-label={ariaLabel ?? 'Auswählen'} onClick={() => setOpen(false)}>
-            <div className="gp-sheet" onClick={(e) => e.stopPropagation()}>
+            <Glass className="gp-sheet" onClick={(e) => e.stopPropagation()}>
               <div className="gp-grab" aria-hidden="true" />
               <div className="gp-head">
                 <strong>{ariaLabel || 'Auswählen'}</strong>
@@ -140,7 +141,7 @@ export const GlassSelect = memo(function GlassSelect({
                   )
                 })}
               </div>
-            </div>
+            </Glass>
           </div>,
           document.body,
         )}
@@ -226,7 +227,7 @@ export const GlassDatePicker = memo(function GlassDatePicker({
       {open &&
         createPortal(
           <div className="gp-overlay" role="dialog" aria-modal="true" aria-label={ariaLabel ?? 'Datum wählen'} onClick={() => setOpen(false)}>
-            <div className="gp-sheet gp-cal-sheet" onClick={(e) => e.stopPropagation()}>
+            <Glass className="gp-sheet gp-cal-sheet" onClick={(e) => e.stopPropagation()}>
               <div className="gp-grab" aria-hidden="true" />
               <div className="gp-head gp-cal-top">
                 <div>
@@ -303,7 +304,7 @@ export const GlassDatePicker = memo(function GlassDatePicker({
                   </button>
                 </div>
               </div>
-            </div>
+            </Glass>
           </div>,
           document.body,
         )}
@@ -379,7 +380,7 @@ export const GlassTimePicker = memo(function GlassTimePicker({
       {open &&
         createPortal(
           <div className="gp-overlay" role="dialog" aria-modal="true" aria-label={ariaLabel ?? 'Uhrzeit wählen'} onClick={() => setOpen(false)}>
-            <div className="gp-sheet gp-time-sheet" onClick={(e) => e.stopPropagation()}>
+            <Glass className="gp-sheet gp-time-sheet" onClick={(e) => e.stopPropagation()}>
               <div className="gp-grab" aria-hidden="true" />
               <div className="gp-head">
                 <div>
@@ -443,7 +444,7 @@ export const GlassTimePicker = memo(function GlassTimePicker({
                   </button>
                 </div>
               </div>
-            </div>
+            </Glass>
           </div>,
           document.body,
         )}

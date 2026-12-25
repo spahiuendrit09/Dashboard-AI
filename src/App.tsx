@@ -34,6 +34,7 @@ import { LayersIcon } from './icons/Layers'
 import SplitText from './components/SplitText'
 import Silk from './components/Silk'
 import { LiquidGlassDefs } from './components/LiquidGlassDefs'
+import { DEFAULT_LIQUID_GLASS, TunerBackdropCanvas, type LiquidGlassSettings } from './components/LiquidGlassBackground'
 import { FocusTimerPanel } from './components/FocusTimerPanel'
 import { TimerStatusPill } from './components/TimerStatusPill'
 import { MiniPlayer } from './components/MiniPlayer'
@@ -165,6 +166,7 @@ interface Settings {
   aiToolsEnabled?: boolean
   fx?: FxMode
   glassTheme?: GlassTheme
+  androidWidgetStyle?: 'floating' | 'card'
   wallpaperDim?: number
   wallpaperBlur?: number
   glass?: GlassTuning
@@ -176,7 +178,11 @@ interface Settings {
   homeWidgets?: DashboardWidgetId[]
 }
 type GlassTheme = 'oled' | 'crystal'
-interface GlassTuning { depth: number; bend: number; dispersion: number; frost: number }
+type AndroidWidgetStyle = 'floating' | 'card'
+interface GlassTuning extends LiquidGlassSettings {
+  /** Legacy alias kept optional for older saved settings */
+  bend?: number
+}
 interface HighlightTarget {
   target: string
   label?: string
@@ -198,10 +204,14 @@ const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'low', label: 'Niedrig' },
 ]
 const PRIO_ORDER: Record<Priority, number> = { high: 0, mid: 1, low: 2 }
-const DEFAULT_GLASS: GlassTuning = { depth: 0.48, bend: 1.45, dispersion: 0.9, frost: 14 }
+const DEFAULT_GLASS: GlassTuning = { ...DEFAULT_LIQUID_GLASS }
 const GLASS_THEME_OPTIONS: { value: GlassTheme; label: string }[] = [
   { value: 'oled', label: 'Schwarz OLED' },
   { value: 'crystal', label: 'Kristall' },
+]
+const ANDROID_WIDGET_STYLE_OPTIONS: { value: AndroidWidgetStyle; label: string }[] = [
+  { value: 'floating', label: 'Schwebend (ohne Card)' },
+  { value: 'card', label: 'Glas-Karte' },
 ]
 const FX_OPTIONS: { value: FxMode; label: string }[] = [
   { value: 'full', label: 'Voll' },
@@ -1564,6 +1574,7 @@ function AndroidWidgetSync({
   marketUp,
   marketTickers,
   glassTheme,
+  widgetFloating,
 }: {
   optimusSub: string
   calHeader: string
@@ -1573,6 +1584,7 @@ function AndroidWidgetSync({
   marketUp: boolean
   marketTickers: string
   glassTheme: GlassTheme
+  widgetFloating: boolean
 }) {
   const audio = useAudioState()
   const snapshotRef = useRef({
@@ -1584,6 +1596,7 @@ function AndroidWidgetSync({
     marketUp,
     marketTickers,
     glassTheme,
+    widgetFloating,
   })
   snapshotRef.current = {
     optimusSub,
@@ -1594,6 +1607,7 @@ function AndroidWidgetSync({
     marketUp,
     marketTickers,
     glassTheme,
+    widgetFloating,
   }
 
   const pushNow = useCallback((state: ReturnType<typeof audioStore.getState>) => {
@@ -1622,6 +1636,7 @@ function AndroidWidgetSync({
       marketUp: snap.marketUp,
       marketTickers: snap.marketTickers,
       glassTheme: snap.glassTheme,
+      widgetFloating: snap.widgetFloating,
     })
 
     if (state.currentTrack) {
@@ -1659,7 +1674,7 @@ function AndroidWidgetSync({
   useEffect(() => {
     const id = window.setTimeout(() => pushNow(audioStore.getState()), 1100)
     return () => window.clearTimeout(id)
-  }, [pushNow, optimusSub, calHeader, calLines, marketValue, marketChange, marketUp, marketTickers, glassTheme])
+  }, [pushNow, optimusSub, calHeader, calLines, marketValue, marketChange, marketUp, marketTickers, glassTheme, widgetFloating])
 
   // Leichtgewichtiger 5s-Sync nur während der Wiedergabe (Fortschrittsbalken im Widget & Samsung Player)
   useEffect(() => {
@@ -1949,6 +1964,8 @@ function WorkspaceApp({
   const [cards, setCards] = useStored<Card[]>('ws-cards', [])
   const [journal, setJournal] = useStored<JournalEntry[]>('ws-journal', [])
   const [schoolView, setSchoolView] = useState<SchoolView>('homework')
+  const [hwFilter, setHwFilter] = useState<'all' | 'open' | 'soon' | 'done'>('all')
+  const [briefingOpen, setBriefingOpen] = useState(false)
   const [hwForm, setHwForm] = useState({ title: '', subject: 'Mathe', due: '' })
   const [examForm, setExamForm] = useState({ subject: 'Mathe', title: '', date: '', topic: '' })
   const [habitTitle, setHabitTitle] = useState('')
@@ -2431,6 +2448,12 @@ function WorkspaceApp({
     setHomework((prev) => prev.map((x) => (x.id === id ? { ...x, done: !x.done } : x)))
   }
   const removeHomework = (id: string) => removeWithUndo(homework, setHomework, id, 'Hausaufgabe gelöscht')
+  const clearDoneHomework = () => {
+    const doneCount = homework.filter((h) => h.done).length
+    if (!doneCount) return
+    setHomework((prev) => prev.filter((h) => !h.done))
+    notify(`${doneCount} erledigte Hausaufgabe${doneCount === 1 ? '' : 'n'} entfernt`)
+  }
   const addGrade = (subject: string, label: string, value: number, weight: number) => {
     if (!(value >= 1 && value <= 5)) return false
     setGrades((prev) => [{ id: uid(), subject, label: label.trim() || 'Note', value, weight: weight > 0 ? weight : 1, date: Date.now() }, ...prev])
@@ -4029,6 +4052,20 @@ function WorkspaceApp({
     [homework],
   )
   const upcomingHw = sortedHw.filter((h) => !h.done).slice(0, 4)
+  const filteredHw = useMemo(() => {
+    if (hwFilter === 'open') return sortedHw.filter((h) => !h.done)
+    if (hwFilter === 'done') return sortedHw.filter((h) => h.done)
+    if (hwFilter === 'soon') {
+      return sortedHw.filter((h) => {
+        if (h.done || !h.due) return false
+        const d = daysUntilYmd(h.due)
+        return d !== null && d <= 2
+      })
+    }
+    return sortedHw
+  }, [sortedHw, hwFilter])
+  const habitsDoneToday = useMemo(() => habits.filter((h) => h.lastDoneDate === todayYmd).length, [habits, todayYmd])
+  const androidWidgetStyle: AndroidWidgetStyle = settings.androidWidgetStyle ?? 'floating'
   const studyCard = study ? cards.find((c) => c.id === study.ids[study.i]) : undefined
   const cardSubjects = useMemo(() => [...new Set(cards.map((c) => c.subject))], [cards])
   const cardsInScope = cards.filter((c) => cardFilter === 'all' || c.subject === cardFilter)
@@ -4087,7 +4124,14 @@ function WorkspaceApp({
   const wallpaperBlur = settings.wallpaperBlur ?? 0
   const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(null)
   const wallpaperInputRef = useRef<HTMLInputElement>(null)
-  const glass = settings.glass ?? DEFAULT_GLASS
+  const glass: GlassTuning = {
+    light: settings.glass?.light ?? DEFAULT_LIQUID_GLASS.light,
+    refraction: settings.glass?.refraction ?? settings.glass?.bend ?? DEFAULT_LIQUID_GLASS.refraction,
+    depth: settings.glass?.depth ?? DEFAULT_LIQUID_GLASS.depth,
+    dispersion: settings.glass?.dispersion ?? DEFAULT_LIQUID_GLASS.dispersion,
+    frost: settings.glass?.frost ?? DEFAULT_LIQUID_GLASS.frost,
+    splay: settings.glass?.splay ?? DEFAULT_LIQUID_GLASS.splay,
+  }
 
   useEffect(() => {
     document.documentElement.dataset.glassTheme = glassTheme
@@ -4133,16 +4177,51 @@ function WorkspaceApp({
     notify('Hintergrundbild entfernt')
   }
 
-  /* Nur gesetzt, wenn du an den Glas-Reglern gedreht hast. Das CSS wendet sie ausschließlich auf Karten an. */
-  const glassVars = settings.glass
-    ? ({
-        '--card-depth': glass.depth,
-        '--card-bend': glass.bend,
-        '--card-dispersion': glass.dispersion,
-        '--card-frost': `${glass.frost}px`,
-      } as CSSProperties)
-    : undefined
-  const setGlass = (patch: Partial<GlassTuning>) => setSettings((st) => ({ ...st, glass: { ...(st.glass ?? DEFAULT_GLASS), ...patch } }))
+  /* Live-Optik-Parameter für Liquid Glass (feine Spiegelkante wie Header/Quick-Rail + 6 Optik-Regler) */
+  const lgRimShine = Math.min(0.32, 0.08 + glass.light * 0.16).toFixed(3)
+  const lgGlassZoom = (1 + Math.max(0, glass.splay - 0.3) * 0.085).toFixed(3)
+  const lgFilter = `saturate(${(1.40 + glass.light * 0.24).toFixed(2)}) brightness(${(1.0 + glass.light * 0.07).toFixed(2)})`
+  const lgDepth = Math.max(0.08, Math.min(0.95, glass.depth)).toFixed(3)
+  const glassKey = `${glassTheme}:${glass.light}:${glass.refraction}:${glass.depth}:${glass.dispersion}:${glass.frost}:${glass.splay}`
+
+  const glassVars = {
+    '--lg-light': glass.light,
+    '--lg-refraction': glass.refraction,
+    '--lg-depth': glass.depth,
+    '--lg-dispersion': glass.dispersion,
+    '--lg-frost': `${glass.frost}px`,
+    '--lg-splay': glass.splay,
+    '--card-depth': lgDepth,
+    '--card-bend': glass.refraction,
+    '--card-dispersion': glass.dispersion,
+    '--card-frost': `${glass.frost}px`,
+    '--lg-glass-depth': lgDepth,
+    '--lg-glass-bend': glass.refraction,
+    '--lg-glass-dispersion': glass.dispersion,
+    '--lg-blur': `${glass.frost}px`,
+    '--lg-glass-zoom': lgGlassZoom,
+    '--lg-rim-shine': lgRimShine,
+    '--lg-filter': lgFilter,
+  } as CSSProperties
+
+  useEffect(() => {
+    const s = document.documentElement.style
+    s.setProperty('--lg-light', String(glass.light))
+    s.setProperty('--lg-refraction', String(glass.refraction))
+    s.setProperty('--lg-depth', String(glass.depth))
+    s.setProperty('--lg-dispersion', String(glass.dispersion))
+    s.setProperty('--lg-frost', `${glass.frost}px`)
+    s.setProperty('--lg-splay', String(glass.splay))
+    s.setProperty('--lg-glass-depth', lgDepth)
+    s.setProperty('--lg-glass-bend', String(glass.refraction))
+    s.setProperty('--lg-glass-dispersion', String(glass.dispersion))
+    s.setProperty('--lg-blur', `${glass.frost}px`)
+    s.setProperty('--lg-glass-zoom', lgGlassZoom)
+    s.setProperty('--lg-rim-shine', lgRimShine)
+    s.setProperty('--lg-filter', lgFilter)
+  }, [glass.light, glass.refraction, glass.depth, glass.dispersion, glass.frost, glass.splay, lgDepth, lgGlassZoom, lgRimShine, lgFilter])
+
+  const setGlass = (patch: Partial<GlassTuning>) => setSettings((st) => ({ ...st, glass: { ...glass, ...patch } }))
 
   /* ---------- Befehlspalette ---------- */
   type Cmd = { id: string; label: string; hint?: string; run: () => void }
@@ -4335,7 +4414,7 @@ function WorkspaceApp({
       data-glass-theme={glassTheme}
       style={glassVars}
     >
-      <LiquidGlassDefs />
+      <LiquidGlassDefs settings={glass} enabled={fx !== 'lite'} />
       {liveStyleBlock && <style id="agent-live-style">{liveStyleBlock}</style>}
 
       <HighlightOverlay
@@ -4364,17 +4443,17 @@ function WorkspaceApp({
               style={{ background: `rgba(0, 0, 0, ${wallpaperDim / 100})` }}
             />
           </>
-        ) : fx === 'lite' ? (
-          <div className="silk-static" />
         ) : (
-        <Silk
-          color={glassTheme === 'crystal' ? '#0e6b7a' : '#092a38'}
-          speed={fx === 'calm' ? 0.8 : 2.3}
-          scale={1.1}
-          rotation={0}
-          noiseIntensity={1.0}
-          interactive={fx === 'full'}
-        />
+          <Silk
+            color={glassTheme === 'crystal' ? '#0e7490' : '#0b4a5e'}
+            speed={fx === 'lite' ? 0 : fx === 'calm' ? 0.75 : 2.1}
+            scale={1.08}
+            rotation={0}
+            noiseIntensity={0.85}
+            interactive={fx === 'full'}
+            theme={glassTheme}
+            staticOnly={fx === 'lite'}
+          />
         )}
         <div className="backdrop-vignette" />
       </div>
@@ -4443,6 +4522,16 @@ function WorkspaceApp({
                   onClick={() => toggleVoiceListen(true)}
                 >
                   <MicIcon /> Optimus
+                </button>
+                <button
+                  type="button"
+                  className="quick-rail-btn"
+                  onClick={() => {
+                    hapticTap()
+                    setBriefingOpen(true)
+                  }}
+                >
+                  Briefing
                 </button>
                 <button
                   type="button"
@@ -4576,6 +4665,7 @@ function WorkspaceApp({
 
               {/* Anpassbare Mobile-Widgets */}
               <DashboardWidgets
+                glassKey={glassKey}
                 activeWidgets={activeHomeWidgets}
                 wakeWordOn={Boolean(settings.wakeWord)}
                 liveLesson={liveLessonInfo}
@@ -4590,6 +4680,9 @@ function WorkspaceApp({
                 currency={settings.currency}
                 waterMl={todayWaterMl}
                 waterGoalMl={waterLog.goalMl || 2000}
+                habits={habits}
+                todayYmd={todayYmd}
+                nextExam={nextExam}
                 onVoice={() => toggleVoiceListen(true)}
                 onOpenOptimus={() => {
                   setAiOpen(true)
@@ -4618,6 +4711,10 @@ function WorkspaceApp({
                   setSchoolView('grades')
                   setActiveTab('School')
                 }}
+                onOpenExams={() => {
+                  setSchoolView('exams')
+                  setActiveTab('School')
+                }}
                 onOpenMusic={() => setActiveTab('Music')}
                 onOpenBudget={() => {
                   setToolView('budget')
@@ -4626,6 +4723,7 @@ function WorkspaceApp({
                 onAddWater={addWater}
                 onResetWater={resetWater}
                 onToggleTask={toggleTask}
+                onToggleHabit={toggleHabitToday}
                 onManage={() => setWidgetManagerOpen(true)}
               />
 
@@ -5596,8 +5694,37 @@ function WorkspaceApp({
                       <Button type="submit" variant="filled" icon={<PlusIcon />}>Hinzufügen</Button>
                     </div>
                   </form>
+                  {homework.length > 0 && (
+                    <div className="hw-filter-bar" role="group" aria-label="Hausaufgaben filtern">
+                      {(
+                        [
+                          { id: 'all', label: `Alle (${homework.length})` },
+                          { id: 'open', label: `Offen (${openHw})` },
+                          { id: 'soon', label: 'Dringend' },
+                          { id: 'done', label: `Erledigt (${homework.length - openHw})` },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          className={`hw-filter-pill${hwFilter === tab.id ? ' is-active' : ''}`}
+                          onClick={() => {
+                            hapticTap()
+                            setHwFilter(tab.id)
+                          }}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                      {homework.some((h) => h.done) && (
+                        <button type="button" className="hw-filter-pill is-clear" onClick={clearDoneHomework}>
+                          Erledigte entfernen
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <ul className="task-list scroll">
-                    {sortedHw.map((h) => {
+                    {filteredHw.map((h) => {
                       const due = dueInfo(h)
                       return (
                         <li key={h.id} className={`task-row${h.done ? ' is-done' : ''}`}>
@@ -5613,6 +5740,7 @@ function WorkspaceApp({
                       )
                     })}
                     {homework.length === 0 && <li className="empty">Keine Hausaufgaben. Trag die erste ein oder sag es Optimus.</li>}
+                    {homework.length > 0 && filteredHw.length === 0 && <li className="empty">Keine Hausaufgaben in diesem Filter.</li>}
                   </ul>
                 </div>
               )}
@@ -6184,7 +6312,7 @@ function WorkspaceApp({
       </button>
 
       {aiOpen && (
-        <section className={`ai-panel${aiExpanded ? ' is-expanded' : ''}`} role="dialog" aria-label="Optimus">
+        <Glass className={`ai-panel${aiExpanded ? ' is-expanded' : ''}`} role="dialog" aria-label="Optimus">
           <header className="ai-head">
             <div className="ai-title">
               <span className="ai-badge"><SparkIcon size={16} /></span>
@@ -6549,7 +6677,7 @@ function WorkspaceApp({
 
           {/* ---- TAB 4: API & MODELL-EINSTELLUNGEN ---- */}
           {aiView === 'api' && <div className="ai-body">{renderApiConfig(true)}</div>}
-        </section>
+        </Glass>
       )}
 
       {toast && (
@@ -6585,7 +6713,7 @@ function WorkspaceApp({
         <Button icon={<GearIcon />} aria-label="Einstellungen" onClick={() => { hapticTap(); setSettingsOpen(true) }} />
       </div>
 
-      <MiniPlayer hidden={activeTab === 'Music'} onOpenMusic={() => setActiveTab('Music')} />
+      <MiniPlayer glassKey={glassKey} hidden={activeTab === 'Music'} onOpenMusic={() => setActiveTab('Music')} />
 
       {/* ---- Editor ---- */}
       <Modal
@@ -6738,7 +6866,18 @@ function WorkspaceApp({
             />
           </Field>
           <p className="hint nomargin">
-            Wechselt sofort zwischen echtem Schwarz OLED Glas (Cyan-Akzent) und deinem vorherigen Kristall-Glas (Violett) — inkl. Android-Widgets.
+            Wechselt sofort zwischen echtem Schwarz OLED Rauchglas und frischem Kristall-Glas (Smaragdgrün &amp; Ozeanblau) — inkl. Android-Widgets.
+          </p>
+
+          <Field label="Samsung One UI Widgets">
+            <Segmented<AndroidWidgetStyle>
+              value={androidWidgetStyle}
+              onChange={(v) => setSettings((st) => ({ ...st, androidWidgetStyle: v }))}
+              options={ANDROID_WIDGET_STYLE_OPTIONS}
+            />
+          </Field>
+          <p className="hint nomargin">
+            Schwebend lässt die große Hintergrund-Card weg, sodass auf deinem Startbildschirm nur Inhalt &amp; schwebende Glaskapseln zu sehen sind.
           </p>
 
           <span className="eyebrow group">Dashboard-Hintergrundbild</span>
@@ -6807,11 +6946,20 @@ function WorkspaceApp({
             Verlauf und einfaches Glas, am flüssigsten auf schwächeren Geräten.
           </p>
 
-          <span className="eyebrow group">Glas (wie „As a lens“)</span>
-          <SliderField label="Tiefe" value={String(glass.depth)} onChange={(v) => setGlass({ depth: num(v) })} min={0} max={1} step={0.01} />
-          <SliderField label="Biegung" value={String(glass.bend)} onChange={(v) => setGlass({ bend: num(v) })} min={0} max={3} step={0.05} />
-          <SliderField label="Dispersion" value={String(glass.dispersion)} onChange={(v) => setGlass({ dispersion: num(v) })} min={0} max={3} step={0.05} />
-          <SliderField label="Frost" value={String(glass.frost)} onChange={(v) => setGlass({ frost: num(v) })} min={0} max={24} step={1} suffix="px" />
+          <span className="eyebrow group">Liquid Glass Optik</span>
+          <div className="lg-tuner-preview" aria-label="Live-Vorschau der Liquid-Glass-Brechung">
+            <TunerBackdropCanvas theme={glassTheme} />
+            <Glass className="lg-tuner-lens" style={glassVars}>
+              <strong>Liquid Glass Live</strong>
+              <span>Randbrechung &amp; RGB-Dispersion</span>
+            </Glass>
+          </div>
+          <SliderField label="Licht (Light)" value={String(glass.light)} onChange={(v) => setGlass({ light: num(v) })} min={0} max={1.5} step={0.05} />
+          <SliderField label="Brechung (Refraction)" value={String(glass.refraction)} onChange={(v) => setGlass({ refraction: num(v) })} min={0} max={3} step={0.05} />
+          <SliderField label="Tiefe (Depth)" value={String(glass.depth)} onChange={(v) => setGlass({ depth: num(v) })} min={0} max={1} step={0.02} />
+          <SliderField label="Dispersion (RGB-Rand)" value={String(glass.dispersion)} onChange={(v) => setGlass({ dispersion: num(v) })} min={0} max={3} step={0.05} />
+          <SliderField label="Frost (Blur)" value={String(glass.frost)} onChange={(v) => setGlass({ frost: num(v) })} min={0} max={24} step={1} suffix="px" />
+          <SliderField label="Streuung (Splay)" value={String(glass.splay)} onChange={(v) => setGlass({ splay: num(v) })} min={0.2} max={2} step={0.05} />
           <div>
             <Button size="sm" onClick={() => setSettings((st) => ({ ...st, glass: undefined }))}>Glas zurücksetzen</Button>
           </div>
@@ -7033,6 +7181,77 @@ function WorkspaceApp({
         onUnlock={() => setFocusLocked(false)}
       />
 
+      <Sheet open={briefingOpen} onOpenChange={setBriefingOpen} title="Dein Tages-Briefing" closeButton>
+        <div className="sheet-body">
+          <div className="briefing-hero">
+            <span className="pill-badge">{today}</span>
+            <p className="hint nomargin">
+              {open === 0 && openHw === 0
+                ? 'Alles Wichtige erledigt — perfekter Tag für Fokus oder neue Ziele.'
+                : `${open} offene ${open === 1 ? 'Aufgabe' : 'Aufgaben'} · ${openHw} Hausaufgaben${overdue > 0 ? ` · ${overdue} überfällig` : ''}.`}
+            </p>
+          </div>
+          <div className="briefing-grid">
+            <div className="briefing-tile">
+              <span>Nächste Stunde</span>
+              <strong>{liveLessonInfo?.current ? liveLessonInfo.current.subject : liveLessonInfo?.next ? liveLessonInfo.next.subject : 'Frei'}</strong>
+              <small>
+                {liveLessonInfo?.current
+                  ? `Läuft bis ${liveLessonInfo.current.endTime}${liveLessonInfo.current.room ? ` · ${liveLessonInfo.current.room}` : ''}`
+                  : liveLessonInfo?.next
+                    ? `Ab ${liveLessonInfo.next.startTime}${liveLessonInfo.next.room ? ` · ${liveLessonInfo.next.room}` : ''}`
+                    : 'Kein Unterricht mehr heute'}
+              </small>
+            </div>
+            <div className="briefing-tile">
+              <span>Nächste Prüfung</span>
+              <strong>{nextExam ? nextExam.title : 'Keine geplant'}</strong>
+              <small>
+                {nextExam
+                  ? `${nextExam.subject} · ${(() => {
+                      const d = daysUntilYmd(nextExam.date)
+                      return d === null ? nextExam.date : d === 0 ? 'Heute' : d === 1 ? 'Morgen' : d < 0 ? 'Vorbei' : `in ${d} T.`
+                    })()} (${nextExam.progress ?? 0}%)`
+                  : 'Alles ruhig'}
+              </small>
+            </div>
+            <div className="briefing-tile">
+              <span>Fokus heute</span>
+              <strong>{todayFocusMin} / {focusDailyGoal} Min.</strong>
+              <small>{focusSessions} abgeschlossene Sessions · {dueCardsCount} Karten fällig</small>
+            </div>
+            <div className="briefing-tile">
+              <span>Habits &amp; Wasser</span>
+              <strong>{habits.length ? `${habitsDoneToday}/${habits.length} Habits` : '0 Habits'}</strong>
+              <small>{todayWaterMl} / {waterLog.goalMl || 2000} ml Wasser · Budget {money(budgetStats.left)}</small>
+            </div>
+          </div>
+          <div className="briefing-actions">
+            <Button
+              variant="filled"
+              icon={<SparkIcon size={14} />}
+              onClick={() => {
+                setBriefingOpen(false)
+                sendAi(
+                  `Erstelle mir einen klaren Tagesplan für heute: ${open} offene Aufgaben, ${openHw} offene Hausaufgaben${nextExam ? `, nächste Prüfung ${nextExam.title} am ${nextExam.date}` : ''}, bisher ${todayFocusMin} Min. Fokus.`,
+                )
+              }}
+            >
+              Optimus Tagesplan
+            </Button>
+            <Button
+              onClick={() => {
+                setBriefingOpen(false)
+                setToolView('focus')
+                setActiveTab('Tools')
+              }}
+            >
+              Fokus starten
+            </Button>
+          </div>
+        </div>
+      </Sheet>
+
       <AndroidWidgetSync
         optimusSub={`${open} offene Aufgaben · ${openHw} HA`}
         calHeader={`Kalender · ${today.split(',')[0] || today}`}
@@ -7042,6 +7261,7 @@ function WorkspaceApp({
         marketUp={totals.day >= 0}
         marketTickers={widgetMarketTickersText}
         glassTheme={glassTheme}
+        widgetFloating={androidWidgetStyle !== 'card'}
       />
 
       <div className="tabbar-dock">

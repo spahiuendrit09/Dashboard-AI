@@ -3,7 +3,7 @@
     android:id="@+id/music_widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/optimus_widget_bg"
+    android:background="@drawable/widget_bg_transparent"
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingStart="18dp"
@@ -46,9 +46,9 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:shadowColor="#66000000"
-                android:shadowDy="1"
-                android:shadowRadius="3.5"
+                android:shadowColor="#B3000000"
+                android:shadowDy="1.5"
+                android:shadowRadius="5"
                 android:text="Kein Titel aktiv"
                 android:textColor="#FFFFFFFF"
                 android:textSize="16sp"
@@ -61,21 +61,26 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:shadowColor="#55000000"
-                android:shadowDy="1"
-                android:shadowRadius="2.5"
+                android:shadowColor="#A6000000"
+                android:shadowDy="1.5"
+                android:shadowRadius="4.5"
                 android:text="Tippen zum Öffnen"
-                android:textColor="#CCFFFFFF"
+                android:textColor="#EBFFFFFF"
                 android:textSize="12.5sp" />
         </LinearLayout>
 
-        <!-- Compact bare floating monochrome controls (4x1 mode) -->
+        <!-- Compact frosted glass capsule controls (4x1 mode) -->
         <LinearLayout
             android:id="@+id/music_compact_controls"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/widget_glass_pill"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="2dp">
 
             <ImageView
                 android:id="@+id/music_btn_shuffle_c"
@@ -152,8 +157,11 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:shadowColor="#A6000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:text="0:00"
-                android:textColor="#99FFFFFF"
+                android:textColor="#E0FFFFFF"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
 
@@ -161,8 +169,11 @@
                 android:id="@+id/music_time_dur"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:shadowColor="#A6000000"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:text="-0:00"
-                android:textColor="#99FFFFFF"
+                android:textColor="#E0FFFFFF"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -199,31 +210,43 @@
                 android:gravity="center"
                 android:orientation="horizontal">
 
-                <ImageView
-                    android:id="@+id/music_btn_prev"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:contentDescription="Zurück"
-                    android:padding="8dp"
-                    android:src="@drawable/ic_w_prev" />
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/widget_glass_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingTop="3dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="3dp">
 
-                <ImageView
-                    android:id="@+id/music_btn_play"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="16dp"
-                    android:layout_marginEnd="16dp"
-                    android:contentDescription="Abspielen oder Pausieren"
-                    android:padding="8dp"
-                    android:src="@drawable/ic_w_play" />
+                    <ImageView
+                        android:id="@+id/music_btn_prev"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:contentDescription="Zurück"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_w_prev" />
 
-                <ImageView
-                    android:id="@+id/music_btn_next"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:contentDescription="Weiter"
-                    android:padding="8dp"
-                    android:src="@drawable/ic_w_next" />
+                    <ImageView
+                        android:id="@+id/music_btn_play"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="Abspielen oder Pausieren"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_w_play" />
+
+                    <ImageView
+                        android:id="@+id/music_btn_next"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:contentDescription="Weiter"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_w_next" />
+                </LinearLayout>
             </LinearLayout>
 
             <ImageView

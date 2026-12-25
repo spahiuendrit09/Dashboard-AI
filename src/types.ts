@@ -131,6 +131,7 @@ export interface Settings {
   aiToolsEnabled?: boolean
   fx?: 'full' | 'calm' | 'lite'
   glassTheme?: 'oled' | 'crystal'
+  androidWidgetStyle?: 'floating' | 'card'
   wallpaperDim?: number
   wallpaperBlur?: number
   accent?: string
@@ -164,6 +165,8 @@ export type DashboardWidgetId =
   | 'music_mini'
   | 'budget_mini'
   | 'water_mini'
+  | 'habits_mini'
+  | 'exams_mini'
 
 export type BudgetCategory = 'essen' | 'schule' | 'freizeit' | 'technik' | 'sparen' | 'sonstiges'
 

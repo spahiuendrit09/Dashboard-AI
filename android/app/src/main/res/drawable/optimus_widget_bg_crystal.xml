@@ -66,35 +66,21 @@
 
     <!-- Glossy subtle upper highlight band -->
     <item
-        android:left="2dp"
+        android:left="1.2dp"
         android:top="1.2dp"
-        android:right="2dp"
+        android:right="1.2dp"
         android:bottom="34dp">
         <shape android:shape="rectangle">
             <corners
-                android:topLeftRadius="24dp"
-                android:topRightRadius="24dp"
+                android:topLeftRadius="24.8dp"
+                android:topRightRadius="24.8dp"
                 android:bottomLeftRadius="16dp"
                 android:bottomRightRadius="16dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#36FFFFFF"
-                android:centerColor="#10FFFFFF"
+                android:startColor="#34FFFFFF"
+                android:centerColor="#0EFFFFFF"
                 android:endColor="#00FFFFFF" />
-        </shape>
-    </item>
-
-    <!-- Delicate inner specular hairline -->
-    <item
-        android:left="1.4dp"
-        android:top="1.4dp"
-        android:right="1.4dp"
-        android:bottom="1.4dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="24.6dp" />
-            <stroke
-                android:width="0.6dp"
-                android:color="#47E6FAFC" />
         </shape>
     </item>
 </layer-list>

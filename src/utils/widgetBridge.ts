@@ -19,6 +19,7 @@ export interface WidgetSnapshotPayload {
   marketUp: boolean
   marketTickers: string
   glassTheme?: 'oled' | 'crystal'
+  widgetFloating?: boolean
 }
 
 export interface MediaSessionPayload {

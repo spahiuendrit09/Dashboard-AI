@@ -92,7 +92,7 @@ jobs:
 
       - name: Auto-increment Android versionCode
         run: |
-          AUTO_CODE=$(( 18 + ${GITHUB_RUN_NUMBER:-0} ))
+          AUTO_CODE=$(( 25 + ${GITHUB_RUN_NUMBER:-0} ))
           sed -i -E "s/versionCode [0-9]+/versionCode ${AUTO_CODE}/" android/app/build.gradle
           grep "versionCode" android/app/build.gradle
 
@@ -177,10 +177,9 @@ jobs:
             **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
 
             ### Highlights
-            - **Neues Liquid-Glass-App-Logo**: Eigenes durchscheinendes Smaragdgrün-/Ozeanblau-Glas-Logo als Android-App-Icon (alle Größen + rund & adaptiv), Startbildschirm (Splash) in allen Auflösungen, Web-Favicon & direkt im Dashboard
-            - **Dunkles Frosted-Glass-Design mit frischen Grün- & Blau-Akzenten**: Tiefes Nachtblau-Obsidian mit weicher natürlicher Umgebungsbeleuchtung, glänzenden Kanten und klarer Tiefenstaffelung in **Schwarz OLED** und **Kristall**
-            - **Geschichtete Dropdowns, Kalender & Zeitauswahl**: Neue Smaragd-zu-Ozeanblau-Auswahl-Buttons mit hohem Kontrast und feinen Glasrändern
-            - **Alle 4 Android-Widgets aktualisiert**: Passende matte Dunkel- & Kristall-Glasflächen mit sanften grünen und blauen Lichtakzenten, glänzenden Oberkanten und grün-blauem Ladebalken
+            - **Samsung One UI Widgets jetzt schwebend ohne große Card**: Alle 4 Startbildschirm-Widgets (Optimus, Musik, Kalender, Portfolio) lassen die äußere Hintergrund-Box unsichtbar, sodass nur Inhalt & schwebende Glaskapseln mit klaren Kontrast-Schatten sichtbar sind (jederzeit in den Einstellungen umschaltbar)
+            - **Neue Funktionen im Dashboard**: Neues **Tages-Briefing** (Aufgaben, Prüfungen, Fokus, Habits & Budget auf einen Blick), eigene Home-Widgets für **Habits & Streaks** sowie **Prüfungs-Countdown**, schnelle **Fokus-Presets (`15m/25m/45m/60m`)** und **Hausaufgaben-Filter (`Alle/Offen/Dringend/Erledigt`)**
+            - **Liquid Glass & Themes**: Glatter Header-/Quick-Rail-Glaslook mit pixelgenauer Kanten-Lichtbrechung (`selectionLens`) und Schwarz OLED ↔ Kristall-Design
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

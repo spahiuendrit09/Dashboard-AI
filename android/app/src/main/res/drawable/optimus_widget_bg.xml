@@ -66,14 +66,14 @@
 
     <!-- Delicate glossy top catch-light -->
     <item
-        android:left="1.8dp"
+        android:left="1.1dp"
         android:top="1.1dp"
-        android:right="1.8dp"
+        android:right="1.1dp"
         android:bottom="34dp">
         <shape android:shape="rectangle">
             <corners
-                android:topLeftRadius="24dp"
-                android:topRightRadius="24dp"
+                android:topLeftRadius="24.9dp"
+                android:topRightRadius="24.9dp"
                 android:bottomLeftRadius="16dp"
                 android:bottomRightRadius="16dp" />
             <gradient
