@@ -92,7 +92,7 @@ jobs:
 
       - name: Auto-increment Android versionCode
         run: |
-          AUTO_CODE=$(( 17 + ${GITHUB_RUN_NUMBER:-0} ))
+          AUTO_CODE=$(( 18 + ${GITHUB_RUN_NUMBER:-0} ))
           sed -i -E "s/versionCode [0-9]+/versionCode ${AUTO_CODE}/" android/app/build.gradle
           grep "versionCode" android/app/build.gradle
 
@@ -177,10 +177,10 @@ jobs:
             **APK-Signatur (SHA-256):** `${{ steps.cert.outputs.sha256 }}`
 
             ### Highlights
-            - **Ruhiges Frosted-Glassmorphism-Design**: Gedeckte Schiefer-, Nebel- und Obsidian-Farbwelt mit weichem Umgebungslicht, feinen Verläufen und glänzenden Glaskanten statt greller Neonfarben
-            - **Sanfte optische Lichtbrechung**: Verfeinerte SVG-Glaslinsen mit ruhigerer Unschärfe und kaum sichtbarem Farbsaum für ein klares, modernes und scharfes Gesamtbild ohne Pixel-Artefakte
-            - **Überarbeitete Dropdowns, Kalender & aktive Elemente**: Abgerundete, geschichtete Glasflächen mit dezenten 1px-Glanzrändern und kontraststarken Perl-/Schiefer-Buttons in **Kristall** und **Schwarz OLED**
-            - **Alle 4 Android-Widgets im gleichen Stil**: Neue matte Frosted-Glas-Hintergründe, weiche radiale Lichtakzente, glänzende Oberkanten und ruhiger Ladebalken (inkl. passender Optimus-Pillen)
+            - **Neues Liquid-Glass-App-Logo**: Eigenes durchscheinendes Smaragdgrün-/Ozeanblau-Glas-Logo als Android-App-Icon (alle Größen + rund & adaptiv), Startbildschirm (Splash) in allen Auflösungen, Web-Favicon & direkt im Dashboard
+            - **Dunkles Frosted-Glass-Design mit frischen Grün- & Blau-Akzenten**: Tiefes Nachtblau-Obsidian mit weicher natürlicher Umgebungsbeleuchtung, glänzenden Kanten und klarer Tiefenstaffelung in **Schwarz OLED** und **Kristall**
+            - **Geschichtete Dropdowns, Kalender & Zeitauswahl**: Neue Smaragd-zu-Ozeanblau-Auswahl-Buttons mit hohem Kontrast und feinen Glasrändern
+            - **Alle 4 Android-Widgets aktualisiert**: Passende matte Dunkel- & Kristall-Glasflächen mit sanften grünen und blauen Lichtakzenten, glänzenden Oberkanten und grün-blauem Ladebalken
           files: Dashboard-AI.apk
           draft: false
           prerelease: false

@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Subtle smooth rim: soft frosted white -> muted steel -> faint obsidian -->
+    <!-- Subtle luminous rim: frosted white -> soft emerald -> soft ocean blue -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#5CFFFFFF"
-                android:centerColor="#24B8CCE0"
-                android:endColor="#1F8FA0BA" />
+                android:startColor="#66FFFFFF"
+                android:centerColor="#332DD4BF"
+                android:endColor="#3338BDF8" />
         </shape>
     </item>
 
-    <!-- Calm dark frosted smoked glass body -->
+    <!-- Deep midnight-obsidian frosted glass body -->
     <item
         android:left="1.1dp"
         android:top="1.1dp"
@@ -22,13 +22,13 @@
             <corners android:radius="24.9dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#94121926"
-                android:centerColor="#AB0B1019"
-                android:endColor="#BA06090F" />
+                android:startColor="#A60B1D2C"
+                android:centerColor="#BD071422"
+                android:endColor="#CC050B17" />
         </shape>
     </item>
 
-    <!-- Soft ambient diffused glow top-left -->
+    <!-- Soft emerald ambient glow top-left -->
     <item
         android:left="1.1dp"
         android:top="1.1dp"
@@ -41,12 +41,12 @@
                 android:gradientRadius="160dp"
                 android:centerX="0.16"
                 android:centerY="0.12"
-                android:startColor="#24FFFFFF"
-                android:endColor="#00FFFFFF" />
+                android:startColor="#2B34D399"
+                android:endColor="#0034D399" />
         </shape>
     </item>
 
-    <!-- Soft ambient muted slate glow bottom-right -->
+    <!-- Soft ocean-blue ambient glow bottom-right -->
     <item
         android:left="1.1dp"
         android:top="1.1dp"
@@ -56,11 +56,11 @@
             <corners android:radius="24.9dp" />
             <gradient
                 android:type="radial"
-                android:gradientRadius="165dp"
+                android:gradientRadius="170dp"
                 android:centerX="0.86"
                 android:centerY="0.88"
-                android:startColor="#1F94A3B8"
-                android:endColor="#00000000" />
+                android:startColor="#2B38BDF8"
+                android:endColor="#0038BDF8" />
         </shape>
     </item>
 
@@ -78,7 +78,7 @@
                 android:bottomRightRadius="16dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#1EFFFFFF"
+                android:startColor="#22FFFFFF"
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>

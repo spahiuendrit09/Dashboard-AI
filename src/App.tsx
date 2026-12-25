@@ -198,7 +198,7 @@ const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'low', label: 'Niedrig' },
 ]
 const PRIO_ORDER: Record<Priority, number> = { high: 0, mid: 1, low: 2 }
-const DEFAULT_GLASS: GlassTuning = { depth: 0.44, bend: 1.35, dispersion: 0.85, frost: 14 }
+const DEFAULT_GLASS: GlassTuning = { depth: 0.48, bend: 1.45, dispersion: 0.9, frost: 14 }
 const GLASS_THEME_OPTIONS: { value: GlassTheme; label: string }[] = [
   { value: 'oled', label: 'Schwarz OLED' },
   { value: 'crystal', label: 'Kristall' },
@@ -4092,7 +4092,7 @@ function WorkspaceApp({
   useEffect(() => {
     document.documentElement.dataset.glassTheme = glassTheme
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', glassTheme === 'crystal' ? '#07060f' : '#000000')
+    if (meta) meta.setAttribute('content', glassTheme === 'crystal' ? '#061824' : '#050b17')
   }, [glassTheme])
 
   useEffect(() => {
@@ -4368,8 +4368,8 @@ function WorkspaceApp({
           <div className="silk-static" />
         ) : (
         <Silk
-          color={glassTheme === 'crystal' ? '#3e5778' : '#162133'}
-          speed={fx === 'calm' ? 0.65 : 2.2}
+          color={glassTheme === 'crystal' ? '#0e6b7a' : '#092a38'}
+          speed={fx === 'calm' ? 0.8 : 2.3}
           scale={1.1}
           rotation={0}
           noiseIntensity={1.0}
@@ -4386,6 +4386,14 @@ function WorkspaceApp({
             <div className="glass-panel">
               <div className="home-hero-top">
                 <div className="home-badges">
+                  <img
+                    src="/icon-192.png"
+                    alt="Dashboard AI"
+                    className="brand-logo-mark"
+                    width={30}
+                    height={30}
+                    referrerPolicy="no-referrer"
+                  />
                   <span className="pill-badge">{today}</span>
                   <span className="live-clock">{clock} Uhr</span>
                   <TimerStatusPill

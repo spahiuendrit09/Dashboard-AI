@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Subtle smooth frosted rim: soft white top-left -> muted mist -> gentle slate -->
+    <!-- Crisp frosted glass rim: white top-left -> cool emerald -> ocean blue -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#8CFFFFFF"
-                android:centerColor="#40CBDCEB"
-                android:endColor="#4AA4B6CC" />
+                android:startColor="#99FFFFFF"
+                android:centerColor="#5934D399"
+                android:endColor="#6638BDF8" />
         </shape>
     </item>
 
-    <!-- Muted frosted glass body with balanced translucency and calm slate-blue depth -->
+    <!-- Layered liquid glass body with vibrant cool teal/blue depth -->
     <item
         android:left="1.2dp"
         android:top="1.2dp"
@@ -22,13 +22,13 @@
             <corners android:radius="24.8dp" />
             <gradient
                 android:angle="310"
-                android:startColor="#40E2ECF7"
-                android:centerColor="#52263448"
-                android:endColor="#6B182233" />
+                android:startColor="#45D7F5F2"
+                android:centerColor="#610D3849"
+                android:endColor="#78071E2E" />
         </shape>
     </item>
 
-    <!-- Soft ambient diffused glow top-left -->
+    <!-- Soft emerald ambient glow top-left -->
     <item
         android:left="1.2dp"
         android:top="1.2dp"
@@ -39,14 +39,14 @@
             <gradient
                 android:type="radial"
                 android:gradientRadius="165dp"
-                android:centerX="0.18"
+                android:centerX="0.16"
                 android:centerY="0.14"
-                android:startColor="#33FFFFFF"
-                android:endColor="#00FFFFFF" />
+                android:startColor="#4234D399"
+                android:endColor="#0034D399" />
         </shape>
     </item>
 
-    <!-- Soft ambient cool mist glow bottom-right -->
+    <!-- Soft ocean-blue ambient glow bottom-right -->
     <item
         android:left="1.2dp"
         android:top="1.2dp"
@@ -56,11 +56,11 @@
             <corners android:radius="24.8dp" />
             <gradient
                 android:type="radial"
-                android:gradientRadius="170dp"
+                android:gradientRadius="175dp"
                 android:centerX="0.86"
-                android:centerY="0.88"
-                android:startColor="#299AB8D9"
-                android:endColor="#00000000" />
+                android:centerY="0.86"
+                android:startColor="#4238BDF8"
+                android:endColor="#0038BDF8" />
         </shape>
     </item>
 
@@ -78,13 +78,13 @@
                 android:bottomRightRadius="16dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#30FFFFFF"
-                android:centerColor="#0DFFFFFF"
+                android:startColor="#36FFFFFF"
+                android:centerColor="#10FFFFFF"
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>
 
-    <!-- Delicate inner frosted hairline -->
+    <!-- Delicate inner specular hairline -->
     <item
         android:left="1.4dp"
         android:top="1.4dp"
@@ -94,7 +94,7 @@
             <corners android:radius="24.6dp" />
             <stroke
                 android:width="0.6dp"
-                android:color="#3DFFFFFF" />
+                android:color="#47E6FAFC" />
         </shape>
     </item>
 </layer-list>
